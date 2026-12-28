@@ -1,0 +1,62 @@
+# Copyright Kani Contributors
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+name: Windows x64 preview
+on:
+  push:
+    tags: ['windows-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a commit from windows-msvc
+        run: |
+          git merge-base --is-ancestor HEAD refs/remotes/origin/windows-msvc
+          if ($LASTEXITCODE) { throw 'Tag must point into windows-msvc history' }
+      - name: Build optimized archive
+        run: ./scripts/build-windows.ps1 -Archive
+      - name: Verify extracted binaries offline
+        run: ./scripts/test-windows-archive.ps1
+      - name: Run Rust tests and Windows proofs
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::ExtractToDirectory("$PWD\target\kani-windows-x64.zip", "$PWD\target")
+          ./scripts/test-windows.ps1 -Suite windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            target/kani-windows-x64.zip
+            target/kani-windows-x64.zip.sha256
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-x64
+      - name: Publish verified preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check kani-windows-x64.zip.sha256
+          gh release create "$GITHUB_REF_NAME" kani-windows-x64.zip kani-windows-x64.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
+            --title "Kani Windows x64 Preview ($GITHUB_REF_NAME)" \
+            --notes "Extract the ZIP and follow WINDOWS.md inside. Includes a private Rust toolchain. Some native builds require MSVC and the Windows SDK. Full regression coverage is still in progress. See WINDOWS-PLAN.md for known platform and solver gaps."
