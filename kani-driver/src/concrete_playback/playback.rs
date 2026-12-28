@@ -39,7 +39,7 @@ pub fn playback_standalone(args: KaniPlaybackArgs) -> Result<()> {
 fn print_artifact(artifact: &Path, format: MessageFormat) {
     match format {
         MessageFormat::Json => {
-            println!(r#"{{"artifact":"{}"}}"#, artifact.display())
+            println!("{}", serde_json::json!({ "artifact": artifact.to_string_lossy() }))
         }
         MessageFormat::Human => {
             println!("Executable {}", artifact.display())
@@ -90,7 +90,7 @@ fn build_test(install: &InstallType, args: &KaniPlaybackArgs) -> Result<PathBuf>
 
     session::run_terminal(&args.playback.common_opts, cmd)?;
 
-    Ok(PathBuf::from(TEST_BIN_NAME).canonicalize()?)
+    Ok(PathBuf::from(format!("{TEST_BIN_NAME}{}", std::env::consts::EXE_SUFFIX)).canonicalize()?)
 }
 
 /// Invokes cargo test using Kani compiler and the provided arguments.
