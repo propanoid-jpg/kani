@@ -42,17 +42,17 @@ if [ ! -f "$NO_REACH_OUTPUT_FILE" ]; then
 fi
 python3 "$VALIDATOR" "$NO_REACH_OUTPUT_FILE" 2>&1 | tail -1
 
-python3 << EOF
+python3 - "$PROJECT_ROOT/scripts" "$OUTPUT_FILE" "$NO_REACH_OUTPUT_FILE" << 'EOF'
 import json
 import sys
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, "$PROJECT_ROOT/scripts")
+sys.path.insert(0, sys.argv[1])
 from validate_json_export import vacuous_pass, vacuity_suspect
 
-with open('$OUTPUT_FILE', 'r') as f:
+with open(sys.argv[2], 'r') as f:
     data = json.load(f)
-with open('$NO_REACH_OUTPUT_FILE', 'r') as f:
+with open(sys.argv[3], 'r') as f:
     no_reach_data = json.load(f)
 
 failures = []

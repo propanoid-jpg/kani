@@ -37,15 +37,16 @@ echo "Validating individual fields from schema:"
 
 # Get all top-level keys from schema and validate each that exists in JSON
 SCHEMA_FILE="$(dirname "$0")/kani_json_schema.json"
-python3 << EOF
+python3 - "$SCHEMA_FILE" "$OUTPUT_FILE" "$VALIDATOR" << 'EOF'
 import json
 import subprocess
 import sys
 
-with open('$SCHEMA_FILE', 'r') as f:
+schema_path, output_path, validator = sys.argv[1:]
+with open(schema_path, 'r') as f:
     schema = json.load(f)
 
-with open('$OUTPUT_FILE', 'r') as f:
+with open(output_path, 'r') as f:
     data = json.load(f)
 
 all_passed = True
@@ -54,7 +55,7 @@ for key in schema.keys():
         continue
     
     result = subprocess.run(
-        ['python3', '$VALIDATOR', '$OUTPUT_FILE', '--field-path', key],
+        [sys.executable, validator, output_path, '--field-path', key],
         capture_output=True
     )
     if result.returncode == 0:
