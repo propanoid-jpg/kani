@@ -1,7 +1,7 @@
 // Copyright Kani Contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use kani_metadata::{ArtifactType, HarnessKind, HarnessMetadata};
 use rayon::prelude::*;
 use std::fs::File;
@@ -219,16 +219,34 @@ impl<'pr> HarnessRunner<'_, 'pr> {
     }
 }
 
+/// Keep ordinary Rust identifiers readable. A module-qualified name can
+/// contain colons (NTFS streams), and Windows folds case in filenames.
+#[cfg(windows)]
+fn windows_output_name(name: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let safe = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_';
+    let reserved = matches!(name, "con" | "prn" | "aux" | "nul")
+        || (name.len() == 4
+            && (name.starts_with("com") || name.starts_with("lpt"))
+            && name.as_bytes()[3].is_ascii_digit());
+    if !name.is_empty() && name.len() <= 255 && !reserved && name.bytes().all(safe) {
+        return name.to_owned();
+    }
+    let prefix: String =
+        name.bytes().take(64).map(|b| if safe(b) { b as char } else { '_' }).collect();
+    format!("kani-{prefix}-{:x}", Sha256::digest(name.as_bytes()))
+}
+
 impl KaniSession {
     fn process_output(
         &self,
         result: &VerificationResult,
         harness: &HarnessMetadata,
         thread_index: usize,
-    ) {
+    ) -> Result<()> {
         if self.should_print_output() {
             if self.args.output_into_files {
-                self.write_output_to_file(result, harness);
+                self.write_output_to_file(result, harness)?;
             }
 
             let output = result.render(&self.args.output_format(), harness.attributes.should_panic);
@@ -239,6 +257,7 @@ impl KaniSession {
                 self.emit_line(&output);
             }
         }
+        Ok(())
     }
 
     /// Emit one line of harness output: to `--log-file` when one is configured, so the
@@ -260,23 +279,22 @@ impl KaniSession {
         !self.args.common_args.quiet && self.args.output_format() != OutputFormat::Old
     }
 
-    fn write_output_to_file(&self, result: &VerificationResult, harness: &HarnessMetadata) {
-        let target_dir = self.result_output_dir().unwrap();
-        let file_name = target_dir.join(harness.pretty_name.clone());
-        let path = Path::new(&file_name);
-        let prefix = path.parent().unwrap();
-
-        std::fs::create_dir_all(prefix).unwrap();
-        let mut file = File::create(&file_name).unwrap();
+    fn write_output_to_file(
+        &self,
+        result: &VerificationResult,
+        harness: &HarnessMetadata,
+    ) -> Result<()> {
+        let target_dir = self.result_output_dir()?;
+        #[cfg(windows)]
+        let file_name = target_dir.join(windows_output_name(&harness.pretty_name));
+        #[cfg(not(windows))]
+        let file_name = target_dir.join(&harness.pretty_name);
+        std::fs::create_dir_all(file_name.parent().unwrap())?;
+        let mut file = File::create(&file_name)
+            .with_context(|| format!("Cannot create harness output {}", file_name.display()))?;
         let file_output = result.render(&OutputFormat::Regular, harness.attributes.should_panic);
-
-        if let Err(e) = writeln!(file, "{file_output}") {
-            eprintln!(
-                "Failed to write to file {}: {}",
-                file_name.into_os_string().into_string().unwrap(),
-                e
-            );
-        }
+        writeln!(file, "{file_output}")
+            .with_context(|| format!("Cannot write harness output {}", file_name.display()))
     }
 
     fn result_output_dir(&self) -> Result<PathBuf> {
@@ -337,7 +355,7 @@ impl KaniSession {
 
         let mut result = self.with_timer(|| self.run_cbmc(binary, harness), "run_cbmc")?;
 
-        self.process_output(&result, harness, thread_index);
+        self.process_output(&result, harness, thread_index)?;
         self.gen_and_add_concrete_playback(project, harness, &mut result)?;
         Ok(result)
     }
@@ -435,6 +453,18 @@ impl KaniSession {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn windows_harness_output_paths() {
+        use super::windows_output_name as name;
+        assert_eq!(name("harness_1"), "harness_1");
+        assert_ne!(name("a::check"), name("a__check"));
+        assert_ne!(name("A::check"), name("a::check"));
+        assert_ne!(name("con"), "con");
+        assert!(!name("a::check").contains(':'));
+        assert!(name(&"module::".repeat(100)).len() <= 255);
+    }
+
     use super::{
         Completed, autoharness_inputs_description, in_input_order, prefix_thread_lines,
         run_until_abort,
