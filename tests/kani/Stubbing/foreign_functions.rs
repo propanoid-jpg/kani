@@ -5,8 +5,23 @@
 //
 //! Check support for stubbing out foreign functions.
 
-#![feature(rustc_private)]
+#![cfg_attr(not(windows), feature(rustc_private))]
+#[cfg(not(windows))]
 extern crate libc;
+
+// Only signatures are needed here. Both calls must resolve to the Rust stubs.
+// The selector is opaque to the stub and never reaches an OS implementation.
+#[cfg(windows)]
+mod libc {
+    pub use std::ffi::{c_char, c_int, c_longlong};
+    #[allow(non_camel_case_types)]
+    pub type size_t = usize;
+    pub const _SC_PAGESIZE: c_int = 0;
+    unsafe extern "C" {
+        pub fn strlen(ptr: *const c_char) -> size_t;
+        pub fn sysconf(selector: c_int) -> c_longlong;
+    }
+}
 
 use libc::c_char;
 use libc::c_int;

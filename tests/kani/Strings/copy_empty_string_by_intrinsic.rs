@@ -4,9 +4,21 @@
 //! Make sure we can handle explicit copy_nonoverlapping on empty string
 //! This used to trigger an issue: https://github.com/model-checking/kani/issues/241
 
-#![feature(rustc_private)]
+#![cfg_attr(not(windows), feature(rustc_private))]
 
+#[cfg(not(windows))]
 extern crate libc;
+
+// The MSVC sysroot does not ship the private libc crate.
+#[cfg(windows)]
+mod libc {
+    pub use std::ffi::c_void;
+    #[allow(non_camel_case_types)]
+    pub type size_t = usize;
+    unsafe extern "C" {
+        pub fn malloc(size: usize) -> *mut c_void;
+    }
+}
 
 use std::mem::size_of;
 use std::ptr::copy_nonoverlapping;

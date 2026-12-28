@@ -14,8 +14,22 @@
 // for `f32` and `f64`. The only other built-in that uses a
 // `c_int` type is `libc::memset`, which seems to work fine,
 // but is included here for certainty.
-#![feature(rustc_private)]
+#![cfg_attr(not(windows), feature(rustc_private))]
+#[cfg(not(windows))]
 extern crate libc;
+
+// The MSVC sysroot does not ship the private libc crate.
+#[cfg(windows)]
+mod libc {
+    pub use std::ffi::c_void;
+    #[allow(non_camel_case_types)]
+    pub type size_t = usize;
+    unsafe extern "C" {
+        pub fn malloc(size: usize) -> *mut c_void;
+        pub fn memset(ptr: *mut c_void, value: i32, size: usize) -> *mut c_void;
+        pub fn free(ptr: *mut c_void);
+    }
+}
 
 use std::mem;
 
