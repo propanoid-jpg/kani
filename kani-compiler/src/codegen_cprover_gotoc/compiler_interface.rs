@@ -349,6 +349,14 @@ impl CodegenBackend for GotocCodegenBackend {
 
             check_target(tcx.sess);
             check_options(tcx.sess);
+            // The Windows standard library builds windows_link before core.
+            // It only exports link macros, with neither MIR nor Kani hooks.
+            if tcx.sess.target.os == Os::Windows
+                && tcx.crate_name(LOCAL_CRATE).as_str() == "windows_link"
+                && tcx.mir_keys(()).is_empty()
+            {
+                return codegen_results();
+            }
             if queries.args().reachability_analysis != ReachabilityType::None
                 && queries.kani_functions().is_empty()
             {
@@ -369,6 +377,8 @@ impl CodegenBackend for GotocCodegenBackend {
                         "Failed to detect Kani functions. Please check your installation is correct."
                     ).emit();
                 }
+                // No transformation can safely index the missing hook table.
+                tcx.sess.dcx().abort_if_errors();
             }
 
             // Codegen all items that need to be processed according to the selected reachability mode:
