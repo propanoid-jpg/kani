@@ -48,19 +48,11 @@ fn main() {
 /// Adds Kani to the current `PATH` environment variable.
 fn add_kani_to_path() {
     let cwd = env::current_dir().unwrap();
-    let kani_bin = cwd.join("target").join("debug");
-    let kani_scripts = cwd.join("scripts");
-    unsafe {
-        env::set_var(
-            "PATH",
-            format!(
-                "{}:{}:{}",
-                kani_scripts.display(),
-                kani_bin.display(),
-                env::var("PATH").unwrap()
-            ),
-        );
-    }
+    let bin = if cfg!(windows) { "target/kani-windows/bin" } else { "target/debug" };
+    let path = env::var_os("PATH").unwrap_or_default();
+    let paths = [cwd.join("scripts"), cwd.join(bin)].into_iter().chain(env::split_paths(&path));
+    // SAFETY: called before the test runner starts any threads.
+    unsafe { env::set_var("PATH", env::join_paths(paths).unwrap()) };
 }
 
 pub fn parse_config(args: Vec<String>) -> Config {
