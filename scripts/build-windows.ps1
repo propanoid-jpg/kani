@@ -1,7 +1,7 @@
 # Copyright Kani Contributors
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 # Run in a fresh PowerShell process. All tools stay under target.
-param([switch]$Archive)
+param([switch]$Archive, [switch]$Release)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $target = 'x86_64-pc-windows-msvc'
@@ -23,7 +23,20 @@ if (!(Test-Path "$tc/bin/rustc.exe")) {
     rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component rustc-dev,rust-src,llvm-tools,rustfmt --no-self-update
     Confirm-ExitCode
 }
-cargo build-dev
+$profile = 'debug'
+$sysroot = "$PWD\target\kani"
+if ($Release -or $Archive) {
+    $profile = 'release'
+    $sysroot = "$PWD\target\release-sysroot"
+    $env:KANI_SYSROOT = $sysroot
+    cargo build-dev -- --release --locked
+    Confirm-ExitCode
+    cargo build --release --locked -p kani-cov
+} else {
+    cargo build-dev -- --locked
+    Confirm-ExitCode
+    cargo build --locked -p kani-cov
+}
 Confirm-ExitCode
 
 $msi = "$PWD\target\cbmc-6.11.0-win64.msi"
@@ -41,6 +54,7 @@ if ($process.ExitCode) { throw "CBMC extraction failed ($($process.ExitCode))" }
 $cbmc = "$extract\cbmc\bin"
 
 $out = "$PWD\target\kani-windows"
+if ($Release) { $out = "$PWD\target\kani-windows-release" }
 if ($Archive) {
     $out = "$PWD\target\package-$([guid]::NewGuid())\kani-windows"
 }
@@ -70,14 +84,14 @@ foreach ($name in 'malloc','free','calloc','memcmp','memcpy','memmove','memset')
     if (!($models -match "^$name ")) { throw "Missing model for $name" }
 }
 
-Copy-Item target/kani/bin/kani-compiler.exe "$out/bin"
+Copy-Item "$sysroot/bin/kani-compiler.exe","target/$profile/kani-cov.exe" "$out/bin"
 foreach ($name in 'kani','cargo-kani') {
-    Copy-Item target/kani/bin/kani-driver.exe "$out/bin/$name.exe"
+    Copy-Item "$sysroot/bin/kani-driver.exe" "$out/bin/$name.exe"
 }
 foreach ($name in 'lib','no_core','playback') {
-    Copy-Item "target/kani/$name" $out -Recurse -Force
+    Copy-Item "$sysroot/$name" $out -Recurse -Force
 }
-foreach ($name in 'cargo','rustc','rustdoc') {
+foreach ($name in 'cargo','rustc','rustdoc','rustfmt') {
     Copy-Item "$tc/bin/$name.exe" "$out/toolchain/bin"
 }
 Copy-Item "$tc/bin/*.dll" "$out/toolchain/bin"
@@ -109,7 +123,25 @@ tar.exe -xf $z3Zip -C target z3-5.5.0-x64-win/bin/z3.exe z3-5.5.0-x64-win/LICENS
 Confirm-ExitCode
 Copy-Item target/z3-5.5.0-x64-win/bin/z3.exe "$out/bin"
 Copy-Item target/z3-5.5.0-x64-win/LICENSE.txt "$out/LICENSE-Z3.txt"
-Copy-Item LICENSE-* $out
+Copy-Item LICENSE-*,WINDOWS.md,WINDOWS-PLAN.md $out
+$rustc = & "$tc/bin/rustc.exe" --version
+Confirm-ExitCode
+$revision = git rev-parse HEAD
+Confirm-ExitCode
+$version = (Select-String '^version = "([^"]+)"' Cargo.toml | Select-Object -First 1).Matches[0].Groups[1].Value
+$env:RUSTUP_TOOLCHAIN | Set-Content "$out/rust-toolchain-version" -Encoding ascii -NoNewline
+$rustc | Set-Content "$out/rustc-version" -Encoding ascii -NoNewline
+[ordered]@{
+    kani = $version
+    revision = $revision
+    profile = $profile
+    target = $target
+    toolchain = $env:RUSTUP_TOOLCHAIN
+    rustc = $rustc
+    cbmc = '6.11.0'
+    cvc5 = '1.5.0'
+    z3 = '5.5.0'
+} | ConvertTo-Json | Set-Content "$out/build-info.json" -Encoding ascii
 curl.exe -fLsS https://raw.githubusercontent.com/diffblue/cbmc/cbmc-6.11.0/LICENSE -o "$out/LICENSE-CBMC"
 Confirm-ExitCode
 New-Item -ItemType Directory -Force "$out/toolchain/doc" | Out-Null
@@ -118,5 +150,7 @@ Write-Host "Windows binaries are ready in $out\bin"
 if ($Archive) {
     tar.exe -a -cf target/kani-windows-x64.zip -C (Split-Path $out) kani-windows
     Confirm-ExitCode
-    Get-FileHash target/kani-windows-x64.zip
+    $hash = (Get-FileHash target/kani-windows-x64.zip).Hash.ToLowerInvariant()
+    "$hash  kani-windows-x64.zip" | Set-Content target/kani-windows-x64.zip.sha256 -Encoding ascii
+    Write-Host "SHA256 $hash"
 }
