@@ -40,14 +40,33 @@ The first local runs identified these groups for follow-up:
 - Platform APIs. The pthread key fixture and the POSIX and DeleteFileW
   failures need separate Windows cases or models.
 - Shell fixtures. Native Cargo wrapper, scanner, CBMC usage error and
-  delayed-shared-body checks passed on retry. Stage 7 covers tool substitution
-  for only_instrument, cbmc_truncated_results, incomplete-marker and
-  structured-warnings. verify_std_cmd passed with the pinned Rust sources.
+  delayed-shared-body checks passed on retry. Private Windows test bundles
+  now support only_instrument, cbmc_truncated_results, incomplete-marker
+  and structured-warnings. verify_std_cmd passed with pinned Rust sources.
 - Stage 3 also covers simple-kissat and live-configuration. Stage 5 covers
   DeleteFileW. Track POSIX libc and pthread assumptions in stages 7 and 6.
 - Resource limits. Report timeouts separately and retry with the upstream
   timeout before diagnosing a verifier defect. The two upstream Firecracker
   examples are explicitly ignored.
+
+### Preview follow-up
+
+Local runs and targeted retries across revisions leave 12 cases for review.
+Keep all of them enabled. This list is separate from the single-revision
+hosted report in the Windows MSVC regression artifacts.
+
+| Area | Cases | Next action |
+| --- | --- | --- |
+| Stage 3 | Five UI cases (unsigned loop synthesis, three solver options and the CaDiCaL attribute), cargo-kani/simple-kissat and json-handler/live-configuration | Check actual solver selection against JSON and diagnostics. CBMC reported MiniSAT when JSON named CaDiCaL. |
+| Stage 5 | kani/Slice/pathbuf.rs | Model DeleteFileW and verify file state. |
+| Stage 6 | cargo-kani/libc/check_create.expected | Determine the Windows equivalent of pthread key creation. |
+| Stage 7 | kani/LibC/posix_memalign.rs and sysconf.rs | Separate POSIX-specific contracts from native equivalents. |
+| Performance | expected/shadow/slices/slice_split/test.rs | Retry with the full timeout. A 12-bit object experiment was stopped after ten minutes without a verdict. |
+
+The three slow autoharness fixtures passed on retry. The JSON suite
+ran 17 of 18 successfully, with only live-configuration failing.
+Preview 1 passed 404 Rust tests with 3 ignored, both native Windows
+tests and the explicit Cargo manifest check locally.
 
 ## 2. Release and installation (P0, preview)
 

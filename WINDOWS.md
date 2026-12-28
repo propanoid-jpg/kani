@@ -76,7 +76,9 @@ the Git installation is outside the standard layout.
 
 Discovery writes target/windows-inventory/summary.csv. Actual runs write
 target/windows-results/summary.csv and one pair of stdout/stderr files per
-suite. The CSV describes the latest invocation. Fixture discovery includes
+suite. The CI summary step runs scripts/report-windows.ps1 to write
+failures.csv. Follow-up areas are suggestions based on case names. Check
+the corresponding log before assigning a cause. The summary CSV describes the latest invocation. Fixture discovery includes
 ignored cases, and kani-fixme scans the same files as kani. Do not sum those
 counts as distinct proofs. Both upstream Firecracker fixtures are ignored.
 Building the external Linux Firecracker submodule remains separate.
@@ -112,7 +114,9 @@ verification does not require a Cargo metadata stub next to the input file.
 ## Known gaps
 
 The upstream Linux and macOS release installer does not install this preview.
-Kissat and CaDiCaL are not included. The SIMD bitmask equivalence test uses the built-in
+Kissat and CaDiCaL are not included. Use the default SAT solver for this
+preview. Requesting CaDiCaL can leave `resolved_solver` set to `cadical`
+in JSON while CBMC reports that it ran MiniSAT. The SIMD bitmask equivalence test uses the built-in
 solver on Windows. Two upstream POSIX tests require sysconf and posix_memalign
 from a private libc crate absent on MSVC. The Slice/pathbuf test reaches the
 unsupported Windows DeleteFileW call. These tests remain enabled so failures
