@@ -373,17 +373,23 @@ impl InstallType {
         match self {
             Self::DevRepo(_) => {
                 // Use bin_folder to hide debug/release differences.
-                let path = bin_folder()?.join("kani-compiler");
+                let path =
+                    bin_folder()?.join(format!("kani-compiler{}", std::env::consts::EXE_SUFFIX));
                 expect_path(path)
             }
             Self::Release(release) => {
-                let path = release.join("bin/kani-compiler");
+                let path =
+                    release.join(format!("bin/kani-compiler{}", std::env::consts::EXE_SUFFIX));
                 expect_path(path)
             }
         }
     }
 
     pub fn kani_lib_c(&self) -> Result<PathBuf> {
+        // The Windows bundle precompiles the C shims with goto-cl at build time.
+        #[cfg(windows)]
+        return self.base_path_with("library/kani/kani_lib.obj");
+        #[cfg(not(windows))]
         self.base_path_with("library/kani/kani_lib.c")
     }
 

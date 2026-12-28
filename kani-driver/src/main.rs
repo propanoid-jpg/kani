@@ -50,6 +50,17 @@ mod version;
 /// The driver can be invoked via `cargo kani` and `kani` commands, which determines what kind of
 /// project should be verified.
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    if let Ok(root) = session::base_folder() {
+        let tools = root.join("toolchain/bin");
+        if tools.join("rustc.exe").is_file() {
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            let dirs = [root.join("bin"), tools].into_iter().chain(std::env::split_paths(&path));
+            let path = std::env::join_paths(dirs).expect("Invalid Windows toolchain path");
+            // SAFETY: no threads have started yet.
+            unsafe { std::env::set_var("PATH", path) };
+        }
+    }
     // Set GLIBC_TUNABLES for child processes (CBMC, etc.) if not already set
     // This enables THP for subprocesses even if the parent didn't have it set at startup
     if std::env::var("GLIBC_TUNABLES").is_err() {
