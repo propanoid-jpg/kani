@@ -14,9 +14,9 @@ use concrete_vals_extractor::{ConcreteItem, PrimitiveConcreteVal, extract_harnes
 use kani_metadata::{HarnessKind, HarnessMetadata};
 use std::collections::hash_map::DefaultHasher;
 use std::ffi::OsString;
-use std::fs::{File, read_to_string};
+use std::fs::read_to_string;
 use std::hash::{Hash, Hasher};
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
 use std::path::Path;
 use std::process::Command;
 use tempfile::NamedTempFile;
@@ -106,6 +106,18 @@ impl KaniSession {
         proof_harness_end_line: usize,
         unit_tests: Vec<UnitTest>,
     ) -> Result<()> {
+        // Stable and beta rustfmt do not support --file-lines. On Windows
+        // format only the generated fragments before editing the user's file.
+        if cfg!(windows) {
+            let mut tests = unit_tests;
+            for test in &mut tests {
+                if let Err(error) = format_fragment(test) {
+                    println!("WARNING: Failed to rustfmt modified source code: {error}");
+                }
+            }
+            self.add_tests_inplace(src_path, proof_harness_end_line, tests)?;
+            return Ok(());
+        }
         // compute range to run rustfmt on.
         let concrete_playback_num_lines: usize =
             unit_tests.iter().map(|unit_test| unit_test.code.len()).sum();
@@ -137,8 +149,6 @@ impl KaniSession {
         mut unit_tests: Vec<UnitTest>,
     ) -> Result<bool> {
         // Read from source
-        let source_file = File::open(source_path)?;
-        let source_reader = BufReader::new(source_file);
         let source_string = read_to_string(source_path)?;
 
         // filter out existing harnesses.
@@ -162,24 +172,24 @@ impl KaniSession {
         if !unit_tests.is_empty() {
             let source_basedir = source_path.parent().unwrap_or(Path::new("."));
             let mut temp_file = NamedTempFile::with_prefix_in("concrete_playback", source_basedir)?;
-            let mut curr_line_num = 0;
-
-            // Use a buffered reader/writer to generate the unit test line by line
-            for line in source_reader.lines().map_while(Result::ok) {
-                curr_line_num += 1;
-                writeln!(temp_file, "{line}")?;
-                if curr_line_num == proof_harness_end_line {
-                    for unit_test in unit_tests.iter() {
-                        // Write an empty line before the unit test.
-                        writeln!(temp_file)?;
-
-                        for unit_test_line in unit_test.code.iter() {
-                            curr_line_num += 1;
-                            writeln!(temp_file, "{unit_test_line}")?;
+            let newline = if source_string.contains("\r\n") { "\r\n" } else { "\n" };
+            let mut inserted = false;
+            for (index, line) in source_string.split_inclusive('\n').enumerate() {
+                temp_file.write_all(line.as_bytes())?;
+                if index + 1 == proof_harness_end_line {
+                    if !line.ends_with('\n') {
+                        write!(temp_file, "{newline}")?;
+                    }
+                    for unit_test in &unit_tests {
+                        write!(temp_file, "{newline}")?;
+                        for generated in &unit_test.code {
+                            write!(temp_file, "{generated}{newline}")?;
                         }
                     }
+                    inserted = true;
                 }
             }
+            anyhow::ensure!(inserted, "proof harness end line outside source file");
 
             // Renames are usually atomic, so we won't corrupt the user's source file during a
             // crash; but first flush all updates to disk, which persist wouldn't take care of.
@@ -234,6 +244,22 @@ impl KaniSession {
         }
         Ok(())
     }
+}
+
+fn format_fragment(test: &mut UnitTest) -> Result<()> {
+    use std::io::Seek;
+    let mut input = tempfile::tempfile()?;
+    writeln!(input, "{}", test.code.join("\n"))?;
+    input.rewind()?;
+    let output = Command::new("rustfmt")
+        .args(["--edition", "2021", "--emit", "stdout"])
+        .stdin(input)
+        .output()?;
+    anyhow::ensure!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let formatted = String::from_utf8(output.stdout)?;
+    anyhow::ensure!(formatted.contains(&test.name), "missing test in rustfmt output");
+    test.code = formatted.lines().map(str::to_owned).collect();
+    Ok(())
 }
 
 fn gen_test_doc(harness: &HarnessMetadata, property: &Property) -> String {
