@@ -501,6 +501,11 @@ impl VerificationArgs {
     pub fn cbmc_object_bits(&self) -> Option<u32> {
         if self.cbmc_args.contains(&OsString::from("--object-bits")) {
             None
+        } else if cfg!(windows) && self.is_function_contracts_enabled() {
+            // DFCC tracks object sets indexed by the object ID. The Windows
+            // CBMC build can spend minutes converting a 2^16-entry set to SSA.
+            // CBMC reports exhaustion explicitly. Larger proofs can override this.
+            Some(12)
         } else {
             Some(DEFAULT_OBJECT_BITS)
         }
@@ -1163,6 +1168,27 @@ mod tests {
     use clap::Parser;
 
     use super::*;
+
+    #[test]
+    fn contract_object_bits_respect_explicit_overrides() {
+        let bits = |args: &str| {
+            StandaloneArgs::try_parse_from(args.split_whitespace())
+                .unwrap()
+                .verify_opts
+                .cbmc_object_bits()
+        };
+        assert_eq!(bits("kani proof.rs"), Some(16));
+        assert_eq!(
+            bits("kani proof.rs -Zfunction-contracts"),
+            Some(if cfg!(windows) { 12 } else { 16 })
+        );
+        assert_eq!(
+            bits(
+                "kani proof.rs -Zfunction-contracts -Zunstable-options --cbmc-args --object-bits 16"
+            ),
+            None
+        );
+    }
 
     #[test]
     fn check_arg_parsing() {
