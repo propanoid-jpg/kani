@@ -8,6 +8,7 @@ param(
     [switch]$Inventory,
     [ValidateRange(1, 2147483647)][int]$Timeout = 2400,
     [string[]]$Filter = @(),
+    [string]$Bundle = "$PSScriptRoot\..\target\kani-windows",
     [switch]$SkipUnit
 )
 $ErrorActionPreference = 'Stop'
@@ -16,7 +17,7 @@ $env:RUSTUP_HOME = "$PWD\target\rustup"
 $env:CARGO_PROFILE_DEV_DEBUG = '0'
 $env:CARGO_INCREMENTAL = '0'
 $env:RUSTC_BOOTSTRAP = '1'
-$bundle = "$PWD\target\kani-windows"
+$bundle = (Resolve-Path -LiteralPath $Bundle).Path
 if (!(Test-Path "$bundle/bin/kani.exe")) { throw 'Run scripts/build-windows.ps1 first' }
 if (!$env:RUST_TEST_THREADS) { $env:RUST_TEST_THREADS = '6' }
 # Follow the suite/mode pairs in the upstream regression script.
