@@ -479,7 +479,7 @@ impl TestCx<'_> {
             let mut cmd = Command::new(
                 env::var_os("KANI_TEST_BASH").expect("Set KANI_TEST_BASH to Git Bash"),
             );
-            cmd.arg(script_path);
+            cmd.arg(script_path.to_string_lossy().replace('\\', "/"));
             cmd
         };
         #[cfg(not(windows))]
