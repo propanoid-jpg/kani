@@ -16,6 +16,10 @@ rm -f "${MARKER}"
 # A real wrapper (sccache) instead rejects `kani-compiler` outright and fails the build. Cargo also
 # wraps plain `rustc` for its target probes, which is fine and expected -- only `kani-compiler`
 # reaching a wrapper is the bug.
+if [[ "$OSTYPE" == msys* ]]; then
+    WRAPPER="$(cygpath -am "$PWD/fake-wrapper.exe")"
+    rustc --edition=2024 fake_wrapper.rs -o "$WRAPPER"
+else
 cat > "${WRAPPER}" <<WRAPPER_EOF
 #!/usr/bin/env bash
 case "\$1" in
@@ -24,6 +28,7 @@ esac
 exec "\$@"
 WRAPPER_EOF
 chmod +x "${WRAPPER}"
+fi
 
 # Each case starts from a clean build: a crate that is already up to date is not recompiled, so
 # a wrapper would go unnoticed.
