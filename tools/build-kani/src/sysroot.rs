@@ -29,16 +29,6 @@ macro_rules! path_buf {
     }};
 }
 
-#[cfg(target_os = "linux")]
-fn lib_extension() -> &'static str {
-    "so"
-}
-
-#[cfg(target_os = "macos")]
-fn lib_extension() -> &'static str {
-    "dylib"
-}
-
 /// Returns the path to Kani sysroot. I.e.: folder where we store pre-compiled binaries and
 /// libraries.
 pub fn kani_sysroot() -> PathBuf {
@@ -74,7 +64,7 @@ fn build_target() -> &'static str {
 /// - The `lib/` folder contains the sysroot for verification.
 /// - The `lib-playback/` folder contains the sysroot used for playback.
 pub fn build_lib(bin_folder: &Path) -> Result<()> {
-    let compiler_path = bin_folder.join("kani-compiler");
+    let compiler_path = bin_folder.join(format!("kani-compiler{}", std::env::consts::EXE_SUFFIX));
     build_no_core_lib(&compiler_path)?;
     build_verification_lib(&compiler_path)?;
     build_playback_lib(&compiler_path)
@@ -225,7 +215,8 @@ fn is_rust_lib(artifact: &Artifact) -> bool {
 /// For a given artifact, check if this is a library or proc_macro, and whether this is a local
 /// crate, i.e., that it is part of the Kani repository.
 fn is_kani_lib(artifact: &Artifact) -> bool {
-    is_rust_lib(artifact) && artifact.target.src_path.starts_with(env!("KANI_REPO_ROOT"))
+    is_rust_lib(artifact)
+        && artifact.target.src_path.starts_with(Path::new(env!("KANI_REPO_ROOT")).join("library"))
 }
 
 /// Is this a std library or one of its dependencies.
@@ -251,7 +242,8 @@ where
             .filenames
             .iter()
             .filter(|path| {
-                path.extension() == Some("rlib") || path.extension() == Some(lib_extension())
+                path.extension() == Some("rlib")
+                    || path.extension() == Some(std::env::consts::DLL_EXTENSION)
             })
             .for_each(|lib| cp(lib.clone().as_std_path(), target).unwrap());
     }

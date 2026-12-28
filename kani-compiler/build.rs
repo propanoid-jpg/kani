@@ -22,6 +22,10 @@ macro_rules! path_str {
 /// release needs `RUSTC_BOOTSTRAP=1`, which `.cargo/config.toml` sets. We also link to the rustup
 /// rustc_driver library for now.
 pub fn main() {
+    if cfg!(windows) {
+        // Windows resolves rustc_driver.dll through PATH.
+        return;
+    }
     // Add rustup to the rpath in order to properly link with the correct rustc version.
 
     // This is for dev purposes only, if dev point/search toolchain in .rustup/toolchains/
