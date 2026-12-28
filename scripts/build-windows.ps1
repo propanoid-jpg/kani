@@ -1,0 +1,87 @@
+# Copyright Kani Contributors
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+# Run in a fresh PowerShell process. All tools stay under target.
+$ErrorActionPreference = 'Stop'
+Set-Location (Split-Path $PSScriptRoot)
+$target = 'x86_64-pc-windows-msvc'
+$env:RUSTUP_HOME = "$PWD\target\rustup"
+$env:CARGO_PROFILE_DEV_DEBUG = '0'
+$env:CARGO_INCREMENTAL = '0'
+$channel = (Select-String '^channel = "([^"]+)"' rust-toolchain.toml).Matches[0].Groups[1].Value
+$env:RUSTUP_TOOLCHAIN = "$channel-$target"
+$tc = "$env:RUSTUP_HOME\toolchains\$env:RUSTUP_TOOLCHAIN"
+function Confirm-ExitCode {
+    if ($LASTEXITCODE -ne 0) { throw "Command failed with exit code $LASTEXITCODE" }
+}
+
+if (!(Test-Path charon/charon/Cargo.toml)) {
+    git submodule update --init --depth 1 charon
+    Confirm-ExitCode
+}
+if (!(Test-Path "$tc/bin/rustc.exe")) {
+    rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component rustc-dev,rust-src,llvm-tools,rustfmt --no-self-update
+    Confirm-ExitCode
+}
+cargo build-dev
+Confirm-ExitCode
+
+$msi = "$PWD\target\cbmc-6.11.0-win64.msi"
+if (!(Test-Path $msi)) {
+    curl.exe -fLsS https://github.com/diffblue/cbmc/releases/download/cbmc-6.11.0/cbmc-6.11.0-win64.msi -o $msi
+    Confirm-ExitCode
+}
+if ((Get-FileHash $msi).Hash -ne '8DCB29C2E91329898ECDE5B79198DAD2F4B5EBC5CB6B7D15E892C4FE26C6EA53') {
+    throw 'Unexpected CBMC MSI digest'
+}
+$extract = "$PWD\target\cbmc-win64"
+$arguments = '/a "{0}" /qn TARGETDIR="{1}"' -f $msi, $extract
+$process = Start-Process msiexec.exe -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+if ($process.ExitCode) { throw "CBMC extraction failed ($($process.ExitCode))" }
+$cbmc = "$extract\cbmc\bin"
+
+$out = "$PWD\target\kani-windows"
+foreach ($sub in 'bin','library/kani','toolchain/bin') {
+    New-Item -ItemType Directory -Force "$out/$sub" | Out-Null
+}
+foreach ($name in 'cbmc','goto-instrument','goto-analyzer') {
+    Copy-Item "$cbmc/$name.exe" "$out/bin"
+}
+# CBMC selects its command-line dialect by executable name.
+Copy-Item "$cbmc/goto-cl.exe" "$out/bin/goto-cc.exe"
+if ($env:VSCMD_ARG_TGT_ARCH -ne 'x64') {
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (!$vs) { throw 'Install the MSVC x64 C++ build tools and Windows SDK' }
+    & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -SkipAutomaticLocation
+}
+& "$cbmc/goto-cl.exe" /c /Fotarget\models.obj library\kani\windows_models.c
+Confirm-ExitCode
+& "$out/bin/goto-cc.exe" target/models.obj --function kani_windows_link_models -o target/shim.gb
+Confirm-ExitCode
+& "$cbmc/goto-instrument.exe" --add-library --no-malloc-may-fail target/shim.gb "$out/library/kani/kani_lib.obj"
+Confirm-ExitCode
+$models = & "$cbmc/goto-instrument.exe" --show-goto-functions "$out/library/kani/kani_lib.obj"
+Confirm-ExitCode
+foreach ($name in 'malloc','free','calloc','memcmp','memcpy','memmove','memset') {
+    if (!($models -match "^$name ")) { throw "Missing model for $name" }
+}
+
+Copy-Item target/kani/bin/kani-compiler.exe "$out/bin"
+foreach ($name in 'kani','cargo-kani') {
+    Copy-Item target/kani/bin/kani-driver.exe "$out/bin/$name.exe"
+}
+foreach ($name in 'lib','no_core','playback') {
+    Copy-Item "target/kani/$name" $out -Recurse -Force
+}
+foreach ($name in 'cargo','rustc','rustdoc') {
+    Copy-Item "$tc/bin/$name.exe" "$out/toolchain/bin"
+}
+Copy-Item "$tc/bin/*.dll" "$out/toolchain/bin"
+# Host build scripts and proc macros need the original standard library.
+$lib = "lib/rustlib/$target/lib"
+New-Item -ItemType Directory -Force "$out/toolchain/$lib" | Out-Null
+Get-Content "$tc/lib/rustlib/manifest-rust-std-$target" |
+    Where-Object { $_ -like "file:$lib/*" -and $_ -notlike '*.pdb' } |
+    ForEach-Object { Copy-Item "$tc/$($_.Substring(5))" "$out/toolchain/$lib" }
+Copy-Item LICENSE-* $out
+Write-Host "Windows binaries are ready in $out\bin"
