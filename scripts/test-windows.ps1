@@ -3,8 +3,10 @@
 # Requires scripts/build-windows.ps1 and Git for Windows (sh.exe).
 param(
     [string]$Suite = 'kani',
-    [string]$Mode = 'kani',
-    [int]$Timeout = 300,
+    [string]$Mode,
+    [switch]$All,
+    [switch]$Inventory,
+    [ValidateRange(1, 2147483647)][int]$Timeout = 2400,
     [string[]]$Filter = @(),
     [switch]$SkipUnit
 )
@@ -17,7 +19,37 @@ $env:RUSTC_BOOTSTRAP = '1'
 $bundle = "$PWD\target\kani-windows"
 if (!(Test-Path "$bundle/bin/kani.exe")) { throw 'Run scripts/build-windows.ps1 first' }
 if (!$env:RUST_TEST_THREADS) { $env:RUST_TEST_THREADS = '6' }
-if (!$SkipUnit) {
+# Follow the suite/mode pairs in the upstream regression script.
+$matrix = [ordered]@{ windows = 'kani' }
+$block = [regex]::Match((Get-Content scripts/kani-regression.sh -Raw), '(?ms)^TESTS=\((.*?)^\)')
+if (!$block.Success) { throw 'Missing upstream regression matrix' }
+foreach ($line in $block.Groups[1].Value.Split([char]10)) {
+    if ($line -match '^\s*(#.*)?$') { continue }
+    if ($line -notmatch '^\s*"([\w-]+) ([\w-]+)"\s*$') { throw "Unexpected suite entry $line" }
+    $matrix.Add($Matches[1], $Matches[2])
+}
+if ($matrix.Count -lt 2) { throw 'Empty upstream regression matrix' }
+if ($All -and ($Filter -or $Mode -or $PSBoundParameters.ContainsKey('Suite'))) {
+    throw '-All cannot be combined with -Suite, -Mode or -Filter'
+}
+if (!$All) {
+    if ($Suite -notmatch '^[\w-]+$') { throw 'Invalid suite name' }
+    if (!$Mode) { $Mode = $matrix[$Suite] }
+    if (!$Mode) { throw "Supply -Mode for custom suite $Suite" }
+    $matrix = [ordered]@{ $Suite = $Mode }
+}
+
+$env:KANI_FAIL_ON_UNEXPECTED_DESCRIPTION = 'true'
+$runner = "$PWD\target\windows-tests"
+New-Item -ItemType Directory -Force $runner | Out-Null
+if (!$Inventory -and (!$SkipUnit -or $matrix.Values -contains 'exec')) {
+    if (!$env:KANI_TEST_BASH) {
+        $gitDir = Split-Path (Get-Command git.exe).Source
+        $env:KANI_TEST_BASH = (Resolve-Path "$gitDir\..\bin\bash.exe").Path
+    }
+    $env:Path = "$(Split-Path $env:KANI_TEST_BASH);$env:Path"
+}
+if (!$SkipUnit -and !$Inventory) {
     # Standalone test verification must leave adjacent user artifacts untouched.
     $scratch = New-Item -ItemType Directory "target/standalone-$([guid]::NewGuid())"
     Copy-Item tests/kani/Options/check_tests.rs $scratch
@@ -35,12 +67,65 @@ if (!$SkipUnit) {
     cargo test --locked -p kani --features concrete_playback
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
-cargo build --locked -p compiletest
+cargo build --locked -p compiletest -p kani-cov
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-# Windows searches the executable directory before PATH. Keep the runner
-# separate from the release proxies in target/debug.
-New-Item -ItemType Directory -Force target/windows-tests | Out-Null
-Copy-Item target/debug/compiletest.exe target/windows-tests
-$env:Path = "$bundle/bin;$bundle/toolchain/bin;$env:Path"
-& target/windows-tests/compiletest.exe --suite $Suite --mode $Mode --timeout $Timeout --no-fail-fast --force-rerun @Filter
-exit $LASTEXITCODE
+# Keep the runner separate from the release proxies in target/debug.
+Copy-Item target/debug/compiletest.exe,target/debug/kani-cov.exe $runner
+$env:Path = "$runner;$bundle/bin;$bundle/toolchain/bin;$env:Path"
+if (!$Inventory -and $matrix.Values -contains 'exec') {
+    # Git Bash fixtures call python3. Avoid the Windows Store alias.
+    python -c "import sys; assert sys.version_info.major == 3"
+    if ($LASTEXITCODE) { throw 'Python 3 is required for shell fixtures' }
+    [IO.File]::WriteAllText("$runner\python3", "#!/bin/sh`n" + 'exec python "$@"' + "`n")
+}
+
+$logs = "$PWD\target\windows-results"
+New-Item -ItemType Directory -Force $logs | Out-Null
+$results = @()
+foreach ($entry in $matrix.GetEnumerator()) {
+    $name = $entry.Key
+    $options = @('--suite', $name, '--mode', $entry.Value, '--force-rerun')
+    if ($Inventory) { $options += '--dry-run' }
+    else { $options += @('--timeout', $Timeout, '--no-fail-fast') }
+    Write-Host "Running $name ($($entry.Value))"
+    $out = "$logs\$name.out"
+    $err = "$logs\$name.err"
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    # Windows PowerShell promotes redirected stderr to terminating errors.
+    # Keep each child isolated so the next suite runs even after a failure.
+    $arguments = @($options + $Filter | ForEach-Object {
+        if ($_ -match '"') { throw 'Quotes are not supported in test filters' }
+        '"' + ($_ -replace '(\\+)$', '$1$1') + '"'
+    })
+    $process = Start-Process -FilePath "$runner\compiletest.exe" -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+    $code = $process.ExitCode
+    $text = Get-Content -LiteralPath $out -Raw -Encoding utf8
+    $timeouts = @(Select-String -LiteralPath $err -Pattern '^compiletest timeout:').Count
+    $status = 'runner-error'
+    $passed = $failed = $ignored = $count = 0
+    if ($Inventory -and $text -match 'Number of Tests: (\d+)') {
+        $count = [int]$Matches[1]
+        if (!$code -and $count) { $status = 'discovered' }
+    } elseif (!$Inventory -and $text -match '(?m)^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;') {
+        $passed = [int]$Matches[1]
+        $failed = [int]$Matches[2]
+        $ignored = [int]$Matches[3]
+        $count = $passed + $failed + $ignored
+        if ($timeouts) { $status = 'timeout' }
+        elseif ($failed) { $status = 'failed' }
+        elseif (!$code -and $passed) { $status = 'passed' }
+    }
+    $results += [pscustomobject]@{
+        Suite=$name; Mode=$entry.Value; Status=$status; Total=$count; Passed=$passed
+        Failed=$failed; Ignored=$ignored; Timeouts=$timeouts; ExitCode=$code
+        Seconds=[math]::Round($timer.Elapsed.TotalSeconds, 1)
+    }
+    $results | Export-Csv "$logs\summary.csv" -NoTypeInformation -Encoding utf8
+    Write-Host "$name $status ($count tests, $failed failures, $timeouts timeouts)"
+    if ($status -notin 'passed','discovered') {
+        Get-Content $out -Tail 12 -Encoding utf8
+        Get-Content $err -Tail 5 -Encoding utf8
+    }
+}
+if ($results | Where-Object Status -NotIn 'passed','discovered') { exit 1 }
+exit 0
