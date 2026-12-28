@@ -29,6 +29,7 @@ foreach ($line in $block.Groups[1].Value.Split([char]10)) {
     $matrix.Add($Matches[1], $Matches[2])
 }
 if ($matrix.Count -lt 2) { throw 'Empty upstream regression matrix' }
+if ($Inventory -and $Filter) { throw 'Inventory lists whole suites, without filters' }
 if ($All -and ($Filter -or $Mode -or $PSBoundParameters.ContainsKey('Suite'))) {
     throw '-All cannot be combined with -Suite, -Mode or -Filter'
 }
@@ -66,6 +67,14 @@ if (!$SkipUnit -and !$Inventory) {
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     cargo test --locked -p kani --features concrete_playback
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    $savedFlags = $env:RUSTFLAGS
+    try {
+        $env:RUSTFLAGS = '--cfg=kani_sysroot'
+        cargo test --locked -p kani_macros --features syn/extra-traits --lib
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    } finally {
+        $env:RUSTFLAGS = $savedFlags
+    }
 }
 cargo build --locked -p compiletest -p kani-cov
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -79,7 +88,7 @@ if (!$Inventory -and $matrix.Values -contains 'exec') {
     [IO.File]::WriteAllText("$runner\python3", "#!/bin/sh`n" + 'exec python "$@"' + "`n")
 }
 
-$logs = "$PWD\target\windows-results"
+$logs = if ($Inventory) { "$PWD\target\windows-inventory" } else { "$PWD\target\windows-results" }
 New-Item -ItemType Directory -Force $logs | Out-Null
 $results = @()
 foreach ($entry in $matrix.GetEnumerator()) {
@@ -105,6 +114,7 @@ foreach ($entry in $matrix.GetEnumerator()) {
     $passed = $failed = $ignored = $count = 0
     if ($Inventory -and $text -match 'Number of Tests: (\d+)') {
         $count = [int]$Matches[1]
+        $ignored = [regex]::Matches($text, '(?m)\.\.\. ignore\r?$').Count
         if (!$code -and $count) { $status = 'discovered' }
     } elseif (!$Inventory -and $text -match '(?m)^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;') {
         $passed = [int]$Matches[1]
@@ -114,6 +124,7 @@ foreach ($entry in $matrix.GetEnumerator()) {
         if ($timeouts) { $status = 'timeout' }
         elseif ($failed) { $status = 'failed' }
         elseif (!$code -and $passed) { $status = 'passed' }
+        elseif (!$code -and $ignored) { $status = 'all-ignored' }
     }
     $results += [pscustomobject]@{
         Suite=$name; Mode=$entry.Value; Status=$status; Total=$count; Passed=$passed
@@ -127,5 +138,10 @@ foreach ($entry in $matrix.GetEnumerator()) {
         Get-Content $err -Tail 5 -Encoding utf8
     }
 }
-if ($results | Where-Object Status -NotIn 'passed','discovered') { exit 1 }
+# Both upstream firecracker fixtures are explicitly marked ignore. Keep
+# that visible without treating it as either a proof or a runner failure.
+foreach ($result in $results) {
+    if ($All -and $result.Suite -eq 'firecracker' -and $result.Status -eq 'all-ignored') { continue }
+    if ($result.Status -notin 'passed','discovered') { exit 1 }
+}
 exit 0
