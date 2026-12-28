@@ -131,7 +131,17 @@ impl TestCx<'_> {
                 None => {
                     // Timeout. Kill process and print error.
                     println!("Process timed out after {timeout:?}s: {cmdline}");
-                    child.kill().unwrap();
+                    // Killing only the Windows driver leaves the solver running
+                    // with inherited pipe handles, blocking the reader threads below.
+                    #[cfg(windows)]
+                    if let Some(root) = env::var_os("SystemRoot") {
+                        let _ = Command::new(Path::new(&root).join("System32/taskkill.exe"))
+                            .args(["/T", "/F", "/PID", &child.id().to_string()])
+                            .output();
+                    }
+                    if child.try_wait().unwrap().is_none() {
+                        child.kill().unwrap();
+                    }
                     child.wait().unwrap()
                 }
             }
