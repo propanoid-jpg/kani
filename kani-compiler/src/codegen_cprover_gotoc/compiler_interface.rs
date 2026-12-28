@@ -577,6 +577,11 @@ impl CodegenBackend for GotocCodegenBackend {
         rustc_metadata: EncodedMetadata,
         outputs: &OutputFilenames,
     ) {
+        // A standalone --tests run must not replace a real executable beside
+        // the source file with a JSON stub. Cargo still needs its outputs.
+        if sess.opts.test && QUERY_DB.with(|db| db.borrow().args().standalone_test) {
+            return;
+        }
         let requested_crate_types = crate_info.crate_types.clone();
         let local_crate_name = crate_info.local_crate_name;
         // Create the rlib if one was requested.

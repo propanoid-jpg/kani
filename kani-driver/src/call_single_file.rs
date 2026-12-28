@@ -74,6 +74,7 @@ impl KaniSession {
         rustc_args.push(crate_name.into());
 
         if self.args.tests {
+            kani_args.push("--standalone-test".into());
             // e.g. `tests/kani/Options/check_tests.rs` will fail because it already has it
             // so this is a hacky workaround
             let t = "--test".into();

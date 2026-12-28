@@ -89,6 +89,9 @@ pub struct Arguments {
     /// Flag that indicates that we are currently building the standard library.
     /// Note that `kani` library will not be available if this is `true`.
     pub build_std: bool,
+    /// Standalone test verification reads the metadata directly without a Cargo stub.
+    #[clap(long)]
+    pub standalone_test: bool,
     #[clap(long)]
     /// Option name used to set log level.
     pub log_level: Option<Directive>,
