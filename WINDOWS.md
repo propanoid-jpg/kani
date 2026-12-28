@@ -42,7 +42,8 @@ checks the Rust packages and the upstream kani suite. The windows suite
 is a short native smoke test with an ABI check, heap reallocation and a
 negative control. The full run reads the suite/mode pairs from the upstream
 regression script and adds windows. Git for Windows and Python 3 are required
-for the shell fixtures. Set KANI_TEST_BASH to the full path of Git Bash if
+for shell fixtures. The compiler defaults fixture also needs jq on PATH.
+Set KANI_TEST_BASH to the full path of Git Bash if
 the Git installation is outside the standard layout.
 
     powershell.exe -NoProfile -File scripts/test-windows.ps1 -Suite windows

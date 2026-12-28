@@ -43,7 +43,7 @@ if (!$All) {
 $env:KANI_FAIL_ON_UNEXPECTED_DESCRIPTION = 'true'
 $runner = "$PWD\target\windows-tests"
 New-Item -ItemType Directory -Force $runner | Out-Null
-if (!$Inventory -and (!$SkipUnit -or $matrix.Values -contains 'exec')) {
+if (!$Inventory -and (!$SkipUnit -or $matrix.Values -contains 'exec' -or $matrix.Values -contains 'expected')) {
     if (!$env:KANI_TEST_BASH) {
         $gitDir = Split-Path (Get-Command git.exe).Source
         $env:KANI_TEST_BASH = (Resolve-Path "$gitDir\..\bin\bash.exe").Path
@@ -111,7 +111,18 @@ foreach ($entry in $matrix.GetEnumerator()) {
         if ($_ -match '"') { throw 'Quotes are not supported in test filters' }
         '"' + ($_ -replace '(\\+)$', '$1$1') + '"'
     })
-    $process = Start-Process -FilePath "$runner\compiletest.exe" -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+    $savedPath = $env:Path
+    try {
+        # The SMT error fixture invokes false.exe from Git for Windows.
+        # Keep Unix tools such as link.exe out of Cargo and MSVC builds.
+        if (!$Inventory -and $entry.Value -eq 'expected') {
+            $gitTools = Join-Path (Split-Path $env:KANI_TEST_BASH) '..\usr\bin'
+            $env:Path += ";$gitTools"
+        }
+        $process = Start-Process -FilePath "$runner\compiletest.exe" -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+    } finally {
+        $env:Path = $savedPath
+    }
     $code = $process.ExitCode
     $text = Get-Content -LiteralPath $out -Raw -Encoding utf8
     $timeouts = @(Select-String -LiteralPath $err -Pattern '^compiletest timeout:').Count
