@@ -286,10 +286,13 @@ pub(crate) fn relativize_path(file: &str) -> String {
     let file_path = PathBuf::from(file);
     let Ok(cur_dir) = env::current_dir() else { return file.to_string() };
 
-    diff_paths(file_path, cur_dir)
+    let relative = diff_paths(file_path, cur_dir)
         .unwrap_or_else(|| PathBuf::from(file))
         .to_string_lossy()
-        .into_owned()
+        .into_owned();
+    #[cfg(windows)]
+    let relative = relative.replace('\\', "/");
+    relative
 }
 
 #[cfg(test)]

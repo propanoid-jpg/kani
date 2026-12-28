@@ -218,7 +218,13 @@ fn write_json_atomically<T: Serialize + ?Sized>(path: &Path, value: &T) -> Resul
         writer.flush().with_context(write_error)?;
     }
     tmp.as_file().sync_all().with_context(write_error)?;
-    tmp.persist(path).map_err(|e| e.error).with_context(|| {
+    // Give MoveFileExW an extended-length destination even when the file is new.
+    #[cfg(windows)]
+    let path = match path.file_name() {
+        Some(name) => dir.canonicalize()?.join(name),
+        None => path.to_owned(),
+    };
+    tmp.persist(&path).map_err(|e| e.error).with_context(|| {
         format!("Failed to persist --export-json temporary file to `{}`", path.display())
     })?;
     Ok(())
