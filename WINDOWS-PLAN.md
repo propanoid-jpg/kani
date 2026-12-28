@@ -1,0 +1,64 @@
+# Native Windows support roadmap
+
+Target x86_64-pc-windows-msvc first. Keep the compiler isolated from the
+user's Rust installation. Development builds and commands are in [WINDOWS.md](WINDOWS.md).
+Each stage should land in small independently testable commits.
+
+## 1. Regression infrastructure and CI (P0, in progress)
+
+- Run the Rust tests, the 15 suite/mode pairs from scripts/kani-regression.sh
+  and a native Windows smoke suite. Keep filters for local reproduction.
+- Record per-suite counts, timeouts, runner errors and logs. Never count
+  an empty run, an unsupported OS call or a missing tool as a passing proof.
+- Run the Windows build and regression on hosted Windows runners. Keep a
+  short feedback path and a full run. Do not require a developer shell.
+- Classify failures as platform gaps, fixture assumptions, tool availability
+  or verifier defects. Retain visible failures until fixes are verified.
+- Check the separate manifest-path case. Track the Linux Firecracker
+  submodule build and the warnings-denied build separately from compiletest.
+- Exit when a clean checkout can reproduce the inventory, the CI run
+  publishes results for each suite, and every failure has a disposition.
+
+Baseline before this stage: 391 passing Rust tests and 3 ignored. The kani
+suite had 681 passing, 3 failing and 24 ignored. Two failures require POSIX
+libc, and one reaches DeleteFileW. This is not the full regression baseline.
+
+## 2. Release and installation (P0)
+
+Build an optimized ZIP with kani-cov, working rustfmt and version metadata.
+Verify playback, coverage, list, autoharness and installation from a clean
+machine. Exercise Unicode, spaces and long paths. Preserve the default Rust
+toolchain through setup, update and removal.
+
+## 3. CBMC and solver parity (P0)
+
+Reproduce the Windows CBMC build, evaluate CaDiCaL and Kissat, and benchmark
+contract conversion at 12 and 16 object bits. Keep solver reporting accurate.
+Reduce the need for an external C preprocessor without weakening checks.
+
+## 4. Win32 memory, handles and errors (P0)
+
+Model allocation, reallocation, deallocation, handle validity, ownership and
+last-error semantics. Include failure paths and negative controls for invalid
+access, double release and stale handles.
+
+## 5. Filesystem and UTF-16 (P1)
+
+Model file open, read, write, delete and close with consistent state and error
+paths. Cover Windows path prefixes, empty paths and non-Unicode OsString data.
+
+## 6. Synchronization and TLS (P1)
+
+Define the supported execution model before adding SRW locks, critical sections,
+wait operations and thread-local state. Report unsupported concurrency explicitly.
+
+## 7. Remaining platform assumptions (P1)
+
+Replace Unix-only process, path, timing and fixture dependencies. Exercise
+multi-crate Cargo builds, native build scripts, diagnostics and editor reports.
+Keep Git Bash a test dependency only while shell fixtures require it.
+
+## 8. Additional targets (P2)
+
+Validate ARM64 ABI and toolchain availability independently. Evaluate LLBC
+and other optional backends with dedicated tests before claiming support.
