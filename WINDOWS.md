@@ -39,11 +39,28 @@ The test script runs the core Rust tests and the upstream kani suite.
 Use -Suite expected -Mode expected to select a different suite. Some fixtures
 need sh.exe from Git for Windows.
 
+## Solver and layout details
+
+The Windows CBMC 6.11.0 MSI falls back to MiniSAT when CaDiCaL is requested.
+This build selects MiniSAT directly by default. For Windows function contracts
+the default object identifier width is 12 bits. The contract instrumentation
+uses tables indexed by object ID. At 16 bits the conversion of these tables
+can take minutes. If CBMC reports object exhaustion, increase the width, e.g.
+
+    kani proof.rs -Zfunction-contracts -Zunstable-options --cbmc-args --object-bits 16
+
+Other proofs keep 16 bits. Reducing the width limits the number of distinct
+objects represented in a proof. Exhaustion is an error.
+
+The compiler uses vtable alignment for nested trait-object tails, including
+the checked size calculation and projection of fields. Standalone test
+verification does not require a Cargo metadata stub next to the input file.
+
 ## Known gaps
 
 The upstream Linux and macOS release installer does not install this preview.
-Kissat is not included. Tests using the Unix sysroot libc crate or POSIX APIs
-are not portable as written. Win32 calls such as DeleteFileW lack models.
-The SizeAndAlignOfDst/main_assert regression still reports a misaligned
-reference through a mutex guard. Some contracts and formatter tests exceed
-short timeouts. Do not treat a timeout or an unsupported call as a proof.
+Kissat is not included. The SIMD bitmask equivalence test uses the built-in
+solver on Windows. Two upstream POSIX tests require sysconf and posix_memalign
+from a private libc crate absent on MSVC. The Slice/pathbuf test reaches the
+unsupported Windows DeleteFileW call. These tests remain enabled so failures
+are visible. Do not treat a timeout or an unsupported call as a proof.
