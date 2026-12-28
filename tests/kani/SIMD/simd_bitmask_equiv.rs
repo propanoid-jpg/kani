@@ -67,7 +67,8 @@ where
 }
 
 #[kani::proof]
-#[kani::solver(kissat)]
+// Use the bundled SAT solver on MSVC, where Kissat is unavailable.
+#[cfg_attr(not(windows), kani::solver(kissat))]
 fn check_equiv() {
     let mask = kani::any::<CustomMask<8>>();
     unsafe {
