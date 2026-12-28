@@ -1,0 +1,88 @@
+# Copyright Kani Contributors
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+# Run this in a fresh PowerShell process. Do not rely on the developer PATH.
+param(
+    [string]$Archive = "$PSScriptRoot\..\target\kani-windows-x64.zip",
+    [string]$Revision = (git rev-parse HEAD)
+)
+$ErrorActionPreference = 'Stop'
+$Archive = (Resolve-Path -LiteralPath $Archive).Path
+$digest = (Get-FileHash -LiteralPath $Archive).Hash
+$record = Get-Content -Raw -LiteralPath "$Archive.sha256"
+if ($record.Trim() -ne "$digest  kani-windows-x64.zip") { throw 'Archive checksum mismatch' }
+$root = Join-Path $env:TEMP ("kani check " + [char]0x0416 + " " + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $root | Out-Null
+Write-Host "Testing $Archive in $root"
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::ExtractToDirectory($Archive, $root)
+$install = "$root\kani-windows"
+$bin = "$install\bin"
+$info = Get-Content "$install\build-info.json" -Raw | ConvertFrom-Json
+if ($info.profile -ne 'release' -or $info.target -ne 'x86_64-pc-windows-msvc' -or $info.revision -ne $Revision) {
+    throw "Unexpected build metadata $info"
+}
+$env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+$env:RUSTUP_HOME = "$root\rustup"
+$env:CARGO_HOME = "$root\cargo"
+$env:CARGO_NET_OFFLINE = 'true'
+foreach ($key in 'RUSTUP_TOOLCHAIN','RUSTC','RUSTFLAGS','RUSTC_BOOTSTRAP','CARGO_ENCODED_RUSTFLAGS','CARGO_TARGET_DIR','KANI_HOME','RUSTC_WRAPPER','RUSTC_WORKSPACE_WRAPPER','CARGO') {
+    [Environment]::SetEnvironmentVariable($key, $null, 'Process')
+}
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+function Test-Invocation([string]$Tool, [string[]]$Arguments, [int]$Code, [string]$Pattern) {
+    Write-Host "Checking $Tool $Arguments"
+    $ErrorActionPreference = 'Continue'
+    $messages = & "$bin\$Tool.exe" @Arguments 2>&1
+    $actual = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    $output = ($messages | ForEach-Object { "$_" }) -join [Environment]::NewLine
+    if ($actual -ne $Code -or $output -notmatch $Pattern -or $output -match 'Failed to rustfmt|internal compiler error') {
+        throw "$Tool exit $actual, expected $Code and $Pattern. Output $output"
+    }
+}
+$repo = Split-Path $PSScriptRoot
+Set-Location $root
+foreach ($case in 'abi','heap') {
+    Copy-Item "$repo\tests\windows\$case.rs" .
+    Test-Invocation kani @("$case.rs",'--output-format','terse') 0 'Complete - [12] successfully verified harnesses, 0 failures'
+}
+Copy-Item "$repo\tests\coverage\assert_eq\test.rs" ./coverage.rs
+Test-Invocation kani @('coverage.rs','--coverage','-Zsource-coverage') 0 'VERIFICATION:- SUCCESSFUL'
+$map = Get-ChildItem -Recurse -Filter '*_kanimap.json' | Select-Object -First 1
+$raw = Get-ChildItem -Recurse -Filter '*_kaniraw.json' | Select-Object -First 1
+if (!$map -or !$raw) { throw 'Missing coverage results' }
+Test-Invocation kani-cov @('merge',$raw.FullName,'--output','profile.json') 0 '.*'
+Test-Invocation kani-cov @('report',$map.FullName,'--profile','profile.json') 0 '\|\s*1\|\s*fn main'
+@"
+#[kani::proof]
+fn counterexample() {
+    let x: u8 = kani::any();
+    assert!(x != 42);
+}
+"@ | Set-Content proof.rs -Encoding ascii
+$before = Get-Content proof.rs -Raw
+Test-Invocation kani @('proof.rs','-Zconcrete-playback','--concrete-playback','inplace') 1 'assertion failed: x != 42'
+$after = Get-Content proof.rs -Raw
+if (!$after.StartsWith($before) -or $after -notmatch 'kani_concrete_playback_counterexample_' -or $after -notmatch 'vec!\[42\]') {
+    throw 'Playback modified the original text or failed to recover 42'
+}
+Test-Invocation kani @('playback','-Zconcrete-playback','proof.rs') 1 'test result: FAILED. 0 passed; 1 failed'
+New-Item -ItemType Directory src | Out-Null
+@"
+[package]
+name = "zip_check"
+version = "0.1.0"
+edition = "2024"
+"@ | Set-Content Cargo.toml -Encoding ascii
+'fn main() {}' | Set-Content build.rs -Encoding ascii
+@"
+pub fn bounded(x: u8) -> u16 { u16::from(x) + 1 }
+#[cfg(kani)]
+#[kani::proof]
+fn check_bounds() { assert!(bounded(kani::any()) <= 256); }
+"@ | Set-Content src/lib.rs -Encoding ascii
+Test-Invocation cargo-kani @('kani','--lib') 0 'Complete - 1 successfully verified harnesses'
+Test-Invocation cargo-kani @('list','--format','json') 0 'Wrote list results'
+if ((Get-Content target/kani/kani-list.json -Raw) -notmatch 'check_bounds') { throw 'Missing harness in list output' }
+Test-Invocation cargo-kani @('autoharness','-Zautoharness','--include-pattern','bounded','--output-format','regular') 0 'VERIFICATION:- SUCCESSFUL'
+Write-Host "Verified Windows release $Revision ($digest)"
