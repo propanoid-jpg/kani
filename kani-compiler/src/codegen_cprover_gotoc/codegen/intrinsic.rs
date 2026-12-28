@@ -1500,18 +1500,22 @@ impl GotocCtx<'_, '_> {
                 let SizeAlign { size: unsized_size, align: mut unsized_align } =
                     self.size_and_align_of_dst(field_ty, arg);
 
-                // The size of the object is the sum of the sized and unsized portions.
-                // FIXME: We should add padding between the sized and unsized portions,
-                // but see the comment in ssa codegen saying this is not currently done
-                // until issues #26403 and #27023 are resolved.
-                let size = sized_size.plus(unsized_size);
-
-                // Packed types ignore the alignment of their fields.
-                if let TyKind::RigidTy(RigidTy::Adt(def, _)) = ty.kind()
-                    && rustc_internal::internal(self.tcx, def).repr().packed()
-                {
+                // The static layout does not know the vtable alignment of a trait tail.
+                // Round its offset before adding its size, including in nested DSTs.
+                let packed = matches!(ty.kind(), TyKind::RigidTy(RigidTy::Adt(def, _))
+                    if rustc_internal::internal(self.tcx, def).repr().packed());
+                let offset = if packed {
                     unsized_align = sized_align.clone();
-                }
+                    sized_size
+                } else if !self.use_vtable_fat_pointer_stable(field_ty) {
+                    // Slice tails already have a statically known alignment.
+                    sized_size
+                } else {
+                    sized_size
+                        .plus(unsized_align.clone().sub(Type::size_t().one()))
+                        .bitand(unsized_align.clone().neg())
+                };
+                let size = offset.plus(unsized_size);
 
                 // The alignment should be the maximum of the alignments for the
                 // sized and unsized portions.

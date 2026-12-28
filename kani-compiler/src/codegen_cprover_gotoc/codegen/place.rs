@@ -507,8 +507,29 @@ impl GotocCtx<'_, '_> {
             }
             ProjectionElem::Field(idx, ty) => {
                 let typ = TypeOrVariant::Type(*ty);
-                let expr =
-                    self.codegen_field(before.goto_expr, before.mir_typ_or_variant, *idx, typ)?;
+                let expr = if let Some(metadata) = &before.fat_ptr_goto_expr
+                    && let TypeOrVariant::Type(parent) = before.mir_typ_or_variant
+                    && let TyKind::RigidTy(RigidTy::Adt(def, _)) = parent.kind()
+                    && self.use_vtable_fat_pointer_stable(*ty)
+                    && !rustc_internal::internal(self.tcx, def).repr().packed()
+                {
+                    // The static field offset omits padding required by the concrete tail.
+                    let layout = self.layout_of_stable(parent);
+                    let offset =
+                        Expr::int_constant(layout.fields.offset(*idx).bytes(), Type::size_t());
+                    let align = self.size_and_align_of_dst(*ty, metadata.clone()).align;
+                    let offset =
+                        offset.plus(align.clone().sub(Type::size_t().one())).bitand(align.neg());
+                    before
+                        .goto_expr
+                        .address_of()
+                        .cast_to(Type::unsigned_int(8).to_pointer())
+                        .plus(offset)
+                        .cast_to(self.codegen_ty_stable(*ty).to_pointer())
+                        .dereference()
+                } else {
+                    self.codegen_field(before.goto_expr, before.mir_typ_or_variant, *idx, typ)?
+                };
                 ProjectedPlace::try_new(
                     expr,
                     typ,
