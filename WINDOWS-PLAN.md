@@ -23,6 +23,28 @@ Baseline before this stage: 391 passing Rust tests and 3 ignored. The kani
 suite had 681 passing, 3 failing and 24 ignored. Two failures require POSIX
 libc, and one reaches DeleteFileW. This is not the full regression baseline.
 
+### First Windows runs
+
+The runner now discovers all 15 upstream suite/mode pairs and the Windows
+smoke suite. The hosted Windows 2022 build, smoke tests and explicit Cargo
+manifest check have run successfully. Keep this phase open until the entire
+matrix has been reviewed on one revision.
+
+The first local runs identified these groups for follow-up:
+
+- Path handling. Verbatim Windows paths and mixed separators caused empty
+  coverage counts. The corrected coverage suite passed 20 of 20 tests.
+  The Cargo UI suite passed 30 of 30 after fixing mixed cdylib/rlib output
+  and the verbose fixture. Standalone playback needs an executable suffix.
+- Solver availability. Five UI tests still expect Kissat or CaDiCaL.
+- Platform APIs. The pthread key fixture and the POSIX and DeleteFileW
+  failures need separate Windows cases or models.
+- Shell fixtures. Some tests use Unix symlinks, replace CBMC on PATH, rely
+  on shell wrappers or need Rust sources. Check them on a clean runner.
+- Resource limits. Report timeouts separately and retry with the upstream
+  timeout before diagnosing a verifier defect. The two upstream Firecracker
+  examples are explicitly ignored.
+
 ## 2. Release and installation (P0)
 
 Build an optimized ZIP with kani-cov, working rustfmt and version metadata.
