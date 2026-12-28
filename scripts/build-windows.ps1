@@ -95,4 +95,8 @@ Copy-Item target/cvc5/cvc5-Win64-x86_64-static/bin/cvc5.exe "$out/bin"
 Copy-Item target/cvc5/cvc5-Win64-x86_64-static/COPYING "$out/COPYING-cvc5"
 Copy-Item target/cvc5/cvc5-Win64-x86_64-static/licenses "$out/cvc5-licenses" -Recurse -Force
 Copy-Item LICENSE-* $out
+curl.exe -fLsS https://raw.githubusercontent.com/diffblue/cbmc/cbmc-6.11.0/LICENSE -o "$out/LICENSE-CBMC"
+Confirm-ExitCode
+New-Item -ItemType Directory -Force "$out/toolchain/doc" | Out-Null
+Copy-Item "$tc/share/doc/rust" "$out/toolchain/doc" -Recurse -Force
 Write-Host "Windows binaries are ready in $out\bin"
