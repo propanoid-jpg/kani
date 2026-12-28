@@ -252,8 +252,14 @@ fn symlink_rust_toolchain(toolchain: &Path, kani_dir: &Path) -> Result<()> {
     let path = kani_dir.join("toolchain");
     // We want setup to be idempotent, so if the symlink already exists, delete instead of failing
     if path.exists() && path.is_symlink() {
+        #[cfg(unix)]
         std::fs::remove_file(&path)?;
+        #[cfg(windows)]
+        std::fs::remove_dir(&path)?;
     }
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(toolchain, path)?;
+    #[cfg(unix)]
     std::os::unix::fs::symlink(toolchain, path)?;
     Ok(())
 }
