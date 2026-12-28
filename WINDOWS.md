@@ -6,11 +6,25 @@ runs do not require rustup or a nightly update.
 
 ## Run
 
-Extract the ZIP and keep the directory structure intact. In PowerShell, put the
-package bin directory first for the current session. For example, after extracting
-under C:\Tools, run
+Download kani-windows-x64.zip and its .sha256 file from the same Windows
+preview. In PowerShell, verify the checksum and extract to a new directory.
+Keep the package structure intact.
 
-    $env:Path = "C:\Tools\kani-windows\bin;$env:Path"
+    $zip = "kani-windows-x64.zip"
+    $digest = (Get-FileHash $zip -Algorithm SHA256).Hash
+    if ((Get-Content "$zip.sha256" -Raw).Trim() -ne "$digest  $zip") { throw "Checksum mismatch" }
+    $dest = Join-Path $env:LOCALAPPDATA "Kani\preview-1"
+    if (Test-Path $dest) { throw "Choose an unused destination" }
+    New-Item -ItemType Directory -Path $dest | Out-Null
+    tar.exe -xf $zip -C $dest
+    if ($LASTEXITCODE) { throw "Extraction failed" }
+    $env:Path = "$dest\kani-windows\bin;$env:Path"
+
+For updates, choose a new directory and repeat in a fresh shell. Close that
+shell to restore PATH. Delete the extracted directory to uninstall. Neither
+operation changes the default rustup toolchain. Inspect kani-windows/build-info.json
+for the source revision and tool versions. To check a standalone proof, run
+
     kani .\proof.rs
 
 In a Cargo project run cargo-kani.exe directly. With Cargo on PATH, cargo kani
@@ -29,11 +43,19 @@ each script so its environment changes stay local.
     powershell.exe -NoProfile -File scripts/test-windows.ps1
     powershell.exe -NoProfile -File scripts/test-windows.ps1 -SkipUnit -Filter Quantifiers
     powershell.exe -NoProfile -File scripts/build-windows.ps1 -Archive
+    powershell.exe -NoProfile -File scripts/test-windows-archive.ps1
 
-The default build writes target/kani-windows. The archive build uses fresh
-staging and writes target/kani-windows-x64.zip. Both build the development
-profile. The local Rust installation is under target/rustup, so deleting
-target also removes the compiler cache.
+The default build writes target/kani-windows in the development profile.
+Use -Release for target/kani-windows-release or -Archive for an optimized
+target/kani-windows-x64.zip with its SHA-256 file. Both include kani-cov and
+rustfmt. Deleting target removes the local compiler cache in target/rustup.
+The archive check needs Python 3 for long path setup and cleanup. It runs the
+extracted tools offline with only Windows system directories on PATH.
+
+A windows-v* tag pointing into windows-msvc history triggers the Windows
+preview workflow. It tests the optimized archive and runs Rust tests and
+native smoke proofs before publishing a GitHub prerelease. Full regression
+results are tracked independently on the branch.
 
 ## Windows regression
 
@@ -90,7 +112,7 @@ verification does not require a Cargo metadata stub next to the input file.
 ## Known gaps
 
 The upstream Linux and macOS release installer does not install this preview.
-Kissat is not included. The SIMD bitmask equivalence test uses the built-in
+Kissat and CaDiCaL are not included. The SIMD bitmask equivalence test uses the built-in
 solver on Windows. Two upstream POSIX tests require sysconf and posix_memalign
 from a private libc crate absent on MSVC. The Slice/pathbuf test reaches the
 unsupported Windows DeleteFileW call. These tests remain enabled so failures

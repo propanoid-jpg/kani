@@ -39,18 +39,30 @@ The first local runs identified these groups for follow-up:
 - Solver availability. Five UI tests still expect Kissat or CaDiCaL.
 - Platform APIs. The pthread key fixture and the POSIX and DeleteFileW
   failures need separate Windows cases or models.
-- Shell fixtures. Some tests use Unix symlinks, replace CBMC on PATH, rely
-  on shell wrappers or need Rust sources. Check them on a clean runner.
+- Shell fixtures. Native Cargo wrapper, scanner, CBMC usage error and
+  delayed-shared-body checks passed on retry. Stage 7 covers tool substitution
+  for only_instrument, cbmc_truncated_results, incomplete-marker and
+  structured-warnings. verify_std_cmd passed with the pinned Rust sources.
+- Stage 3 also covers simple-kissat and live-configuration. Stage 5 covers
+  DeleteFileW. Track POSIX libc and pthread assumptions in stages 7 and 6.
 - Resource limits. Report timeouts separately and retry with the upstream
   timeout before diagnosing a verifier defect. The two upstream Firecracker
   examples are explicitly ignored.
 
-## 2. Release and installation (P0)
+## 2. Release and installation (P0, preview)
 
 Build an optimized ZIP with kani-cov, working rustfmt and version metadata.
 Verify playback, coverage, list, autoharness and installation from a clean
 machine. Exercise Unicode, spaces and long paths. Preserve the default Rust
 toolchain through setup, update and removal.
+
+The tag workflow tests the ZIP on Windows Server 2022. It checks the digest,
+revision, native ABI, allocator, counterexample playback, Cargo build script,
+coverage, list and autoharness with an isolated PATH. The temporary install
+uses spaces and Unicode and a proof path longer than 260 characters.
+See [installation and updates](WINDOWS.md) for side-by-side extraction.
+A hosted build machine includes MSVC. A separate stock Windows installation
+without Build Tools still needs validation.
 
 ## 3. CBMC and solver parity (P0)
 
