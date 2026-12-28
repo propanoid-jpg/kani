@@ -1,0 +1,39 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -226 +225,0 @@
+-add_subdirectory(regression)
+@@ -242 +240,0 @@
+-    driver
+--- a/src/solvers/CMakeLists.txt
++++ b/src/solvers/CMakeLists.txt
+@@ -71,6 +71,2 @@
+-        download_project(PROJ minisat2
+-            URL http://ftp.debian.org/debian/pool/main/m/minisat2/minisat2_2.2.1.orig.tar.gz
+-            PATCH_COMMAND patch -p1 -i ${CBMC_SOURCE_DIR}/scripts/minisat-2.2.1-patch
+-            COMMAND cmake -E copy ${CBMC_SOURCE_DIR}/scripts/minisat2_CMakeLists.txt CMakeLists.txt
+-            URL_MD5 27faa19ee0508660bd6fb7f894646d42
+-        )
++        set(minisat2_SOURCE_DIR "${CBMC_SOURCE_DIR}/../minisat2-2.2.1")
++        set(minisat2_BINARY_DIR "${CMAKE_BINARY_DIR}/minisat2")
+@@ -123,7 +119,2 @@
+-        download_project(PROJ cadical
+-            URL https://github.com/arminbiere/cadical/archive/rel-3.0.0.tar.gz
+-            PATCH_COMMAND patch -p1 -i ${CBMC_SOURCE_DIR}/scripts/cadical-3.0.0-patch
+-            COMMAND cmake -E copy ${CBMC_SOURCE_DIR}/scripts/cadical_CMakeLists.txt CMakeLists.txt
+-            COMMAND ./configure
+-            URL_HASH SHA256=282b1c9422fde8631cb721b86450ae94df4e8de0545c17a69a301aaa4bf92fcf
+-        )
++        set(cadical_SOURCE_DIR "${CBMC_SOURCE_DIR}/../cadical-rel-3.0.0")
++        set(cadical_BINARY_DIR "${CMAKE_BINARY_DIR}/cadical")
+--- a/src/util/CMakeLists.txt
++++ b/src/util/CMakeLists.txt
+@@ -10,8 +10,3 @@
+     string(REGEX REPLACE \"^CBMC_VERSION *= *\" \"\" CBMC_RELEASE \${config_inc_v})
+-    execute_process(
+-      COMMAND \"${GIT_EXECUTABLE}\" \"describe\" \"--tags\" \"--always\" \"--dirty\"
+-      OUTPUT_VARIABLE GIT_INFO
+-      OUTPUT_STRIP_TRAILING_WHITESPACE
+-      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+-    )
++    set(GIT_INFO \"cbmc-6.11.0\")
+     configure_file(\${CUR}/version.cpp.in version.cpp)
