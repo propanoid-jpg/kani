@@ -1,0 +1,58 @@
+# Copyright Kani Contributors
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+name: Windows MSVC regression
+on:
+  push:
+    branches: [windows-msvc]
+  pull_request:
+    branches: [windows-msvc]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-msvc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: powershell
+    env:
+      RUST_TEST_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build pinned verifier and Windows tools
+        id: build
+        run: ./scripts/build-windows.ps1
+      - name: Rust tests and Windows smoke proofs
+        run: ./scripts/test-windows.ps1 -Suite windows
+      - name: Verify Cargo manifest selection outside the fixture
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          ./target/kani-windows/bin/cargo-kani.exe --manifest-path tests/cargo-kani/cargo-features-flag/Cargo.toml --target-dir target/manifest-check --harness trivial_success
+      - name: Run every regression suite
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: ./scripts/test-windows.ps1 -All -SkipUnit
+      - name: Summarize suite outcomes
+        if: always()
+        run: |
+          $summary = 'target/windows-results/summary.csv'
+          if (Test-Path $summary) {
+            $table = Import-Csv $summary | Format-Table -AutoSize | Out-String -Width 180
+            Add-Content $env:GITHUB_STEP_SUMMARY ("<pre>" + [Net.WebUtility]::HtmlEncode($table) + "</pre>")
+          }
+      - name: Retain test logs even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-regression-${{ github.run_attempt }}
+          path: target/windows-results/
+          if-no-files-found: warn
+          retention-days: 14
