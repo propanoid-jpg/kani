@@ -98,6 +98,17 @@ Expand-Archive -Path $solverZip -DestinationPath target/cvc5 -Force
 Copy-Item target/cvc5/cvc5-Win64-x86_64-static/bin/cvc5.exe "$out/bin"
 Copy-Item target/cvc5/cvc5-Win64-x86_64-static/COPYING "$out/COPYING-cvc5"
 Copy-Item target/cvc5/cvc5-Win64-x86_64-static/licenses "$out/cvc5-licenses" -Recurse -Force
+$z3Zip = "$PWD\target\z3-5.5.0-x64-win.zip"
+if (!(Test-Path $z3Zip)) {
+    curl.exe -fLsS https://github.com/Z3Prover/z3/releases/download/z3-5.5.0/z3-5.5.0-x64-win.zip -o $z3Zip
+}
+if ((Get-FileHash $z3Zip).Hash -ne '973a2821a7df4e4f2df78ca689f8380cad98a7a119f4449f80aa141d6001ee5a') {
+    throw 'Unexpected Z3 archive digest'
+}
+tar.exe -xf $z3Zip -C target z3-5.5.0-x64-win/bin/z3.exe z3-5.5.0-x64-win/LICENSE.txt
+Confirm-ExitCode
+Copy-Item target/z3-5.5.0-x64-win/bin/z3.exe "$out/bin"
+Copy-Item target/z3-5.5.0-x64-win/LICENSE.txt "$out/LICENSE-Z3.txt"
 Copy-Item LICENSE-* $out
 curl.exe -fLsS https://raw.githubusercontent.com/diffblue/cbmc/cbmc-6.11.0/LICENSE -o "$out/LICENSE-CBMC"
 Confirm-ExitCode
