@@ -82,6 +82,11 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 Copy-Item target/debug/compiletest.exe,target/debug/kani-cov.exe $runner
 $env:Path = "$runner;$bundle/bin;$bundle/toolchain/bin;$env:Path"
 if (!$Inventory -and $matrix.Values -contains 'exec') {
+    # Scripts that copy the Rust library need the development toolchain's
+    # sources. The verifier itself still resolves its private tools at startup.
+    $rustc = rustup which rustc
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    $env:Path = "$(Split-Path $rustc);$env:Path"
     # Git Bash fixtures call python3. Avoid the Windows Store alias.
     python -c "import sys; assert sys.version_info.major == 3"
     if ($LASTEXITCODE) { throw 'Python 3 is required for shell fixtures' }

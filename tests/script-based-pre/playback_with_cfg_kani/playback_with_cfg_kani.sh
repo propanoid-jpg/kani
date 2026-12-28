@@ -26,7 +26,7 @@ output=$(grep 'channel = ' ../../../../rust-toolchain.toml | cut -d '"' -f 2)
 echo "$output"
 
 # Run cargo test on the unit test
-RUSTFLAGS="--cfg=kani" cargo +${output} test 2>/dev/null
+RUSTFLAGS="--cfg=kani" rustup run "$output" cargo test
 
 cd ..
 
