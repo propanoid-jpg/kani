@@ -33,6 +33,16 @@ exec python3 "$SCRIPT_DIR/fake_cbmc.py" "\$@"
 EOF
 chmod +x "$FAKE_CBMC_DIR/cbmc"
 
+if [[ "$OSTYPE" == msys* ]]; then
+    python3 "$PROJECT_ROOT/scripts/windows-fixture.py" "$FAKE_CBMC_DIR/bundle" cbmc
+    export REAL_CBMC="$(cygpath -am "$(command -v cbmc.exe)")"
+    export KANI_FIXTURE_INTERPRETER=python.exe
+    export KANI_FIXTURE_SCRIPT="$(cygpath -am "$SCRIPT_DIR/fake_cbmc.py")"
+    export PYTHONUTF8=1
+    export PATH="$FAKE_CBMC_DIR/bundle/bin:$PATH"
+    SCRIPT_DIR="$(cygpath -am "$SCRIPT_DIR")"
+fi
+
 run_case() {
     local mode="$1" output="$2" want_exit="$3"
     shift 3

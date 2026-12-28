@@ -75,11 +75,25 @@ def main() -> int:
         sys.stdout.write(inserted)
         sys.stdout.flush()
         if mode == "timeout":
-            time.sleep(100)
+            if os.name == "nt":
+                # Kani kills the native launcher on timeout. Release its pipes
+                # as soon as it exits, even if the Python child survives.
+                import _winapi
+
+                parent = _winapi.OpenProcess(_winapi.SYNCHRONIZE, False, os.getppid())
+                try:
+                    _winapi.WaitForSingleObject(parent, 100_000)
+                finally:
+                    _winapi.CloseHandle(parent)
+            else:
+                time.sleep(100)
             return 0
         time.sleep(1)
         if mode == "crashed":
             return 1
+        if os.name == "nt":
+            # Windows has no SIGKILL. Use the status Kani recognizes as OOM.
+            return 137
         os.kill(os.getpid(), signal.SIGKILL)
 
     proc = subprocess.run([real_cbmc] + sys.argv[1:],
