@@ -50,7 +50,12 @@ fn add_kani_to_path() {
     let cwd = env::current_dir().unwrap();
     let bin = if cfg!(windows) { "target/kani-windows/bin" } else { "target/debug" };
     let path = env::var_os("PATH").unwrap_or_default();
-    let paths = [cwd.join("scripts"), cwd.join(bin)].into_iter().chain(env::split_paths(&path));
+    // Git Bash would otherwise select scripts/kani before the packaged kani.exe.
+    let mut dirs = [cwd.join("scripts"), cwd.join(bin)];
+    if cfg!(windows) {
+        dirs.reverse();
+    }
+    let paths = dirs.into_iter().chain(env::split_paths(&path));
     // SAFETY: called before the test runner starts any threads.
     unsafe { env::set_var("PATH", env::join_paths(paths).unwrap()) };
 }
