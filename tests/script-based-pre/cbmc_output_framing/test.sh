@@ -21,6 +21,11 @@ check_cbmc_args() {
     fi
 }
 
-check_cbmc_args 64 --no-such-flag
+# The native Windows CBMC executable reports EXIT_FAILURE for invalid options.
+if [[ "$OSTYPE" == msys* ]]; then
+    check_cbmc_args 1 --no-such-flag
+else
+    check_cbmc_args 64 --no-such-flag
+fi
 # CBMC succeeds on these harnesses in XML mode. Kani still needs a JSON-UI report.
 check_cbmc_args 0 --xml-ui

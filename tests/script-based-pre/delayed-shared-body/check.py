@@ -111,7 +111,7 @@ def unsafe_control(harness, file, line):
     require(harness['verdict'] == 'FAILURE' and harness['failed_properties'], 'missing unsafe failure')
     for prop in harness['failed_properties']:
         require(prop['status'] == 'FAILURE' and prop['class'] == 'safety_check'
-                and prop['description'].startswith(UNINIT) and prop['file'].endswith(file)
+                and prop['description'].startswith(UNINIT) and Path(prop['file']).as_posix().endswith(file)
                 and prop['line'] == line, 'unexpected unsafe failure')
 
 
