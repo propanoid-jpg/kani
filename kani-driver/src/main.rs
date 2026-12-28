@@ -52,6 +52,14 @@ mod version;
 fn main() -> ExitCode {
     #[cfg(windows)]
     if let Ok(root) = session::base_folder() {
+        // CBMC preprocesses additional C models (e.g. contracts) with cl.exe.
+        // Reuse an installed SDK without requiring a developer shell.
+        if let Some(cl) = find_msvc_tools::find_tool("x86_64-pc-windows-msvc", "cl.exe") {
+            for (key, value) in cl.env() {
+                // SAFETY: no threads have started yet.
+                unsafe { std::env::set_var(key, value) };
+            }
+        }
         let tools = root.join("toolchain/bin");
         if tools.join("rustc.exe").is_file() {
             let path = std::env::var_os("PATH").unwrap_or_default();

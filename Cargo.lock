@@ -1185,6 +1185,7 @@ dependencies = [
  "clap",
  "comfy-table",
  "console",
+ "find-msvc-tools",
  "indicatif",
  "kani_metadata",
  "once_cell",
