@@ -47,6 +47,7 @@ jobs:
           $summary = 'target/windows-results/summary.csv'
           if (Test-Path $summary) {
             $table = Import-Csv $summary | Format-Table -AutoSize | Out-String -Width 180
+            $table += ./scripts/report-windows.ps1
             Add-Content $env:GITHUB_STEP_SUMMARY ("<pre>" + [Net.WebUtility]::HtmlEncode($table) + "</pre>")
           }
       - name: Retain test logs even on failure
