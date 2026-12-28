@@ -10,6 +10,9 @@ output=$(kani list -Z function-contracts src/lib.rs --format json)
 
 # Check that Kani prints the absolute path to kani-list.json
 absolute_path="$(cd "$(dirname "kani-list.json")" && pwd -P && cd - > /dev/null)/$(basename "kani-list.json")"
+if [[ "$OSTYPE" == msys* ]]; then
+    absolute_path='\\?\'"$(cygpath -aw "$absolute_path")"
+fi
 expected_last_line="Wrote list results to $absolute_path"
 last_line=$(echo "$output" | tail -n 1)
 

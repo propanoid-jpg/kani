@@ -19,6 +19,15 @@ use crate::{
 use anyhow::Result;
 use kani_metadata::{ContractedFunction, HarnessKind, HarnessMetadata, KaniMetadata};
 
+/// Keep relative source paths consistent across list formats and platforms.
+fn source_name(file: String) -> String {
+    if cfg!(windows) && std::path::Path::new(&file).is_relative() {
+        file.replace('\\', "/")
+    } else {
+        file
+    }
+}
+
 /// Process the KaniMetadata output from kani-compiler and output the list subcommand results
 pub fn process_metadata(metadata: Vec<KaniMetadata>) -> BTreeSet<ListMetadata> {
     let mut list_metadata: BTreeSet<ListMetadata> = BTreeSet::new();
@@ -27,11 +36,8 @@ pub fn process_metadata(metadata: Vec<KaniMetadata>) -> BTreeSet<ListMetadata> {
                   map: &mut BTreeMap<FileName, BTreeSet<HarnessName>>,
                   count: &mut usize| {
         *count += 1;
-        if let Some(harnesses) = map.get_mut(&harness_meta.original_file) {
-            harnesses.insert(harness_meta.pretty_name);
-        } else {
-            map.insert(harness_meta.original_file, BTreeSet::from([harness_meta.pretty_name]));
-        };
+        let file = source_name(harness_meta.original_file);
+        map.entry(file).or_default().insert(harness_meta.pretty_name);
     };
 
     for kani_meta in metadata {
@@ -55,7 +61,12 @@ pub fn process_metadata(metadata: Vec<KaniMetadata>) -> BTreeSet<ListMetadata> {
             }
         }
 
-        contracted_functions.extend(kani_meta.contracted_functions);
+        contracted_functions.extend(kani_meta.contracted_functions.into_iter().map(
+            |mut contract| {
+                contract.file = source_name(contract.file);
+                contract
+            },
+        ));
 
         list_metadata.insert(ListMetadata {
             crate_name: kani_meta.crate_name,

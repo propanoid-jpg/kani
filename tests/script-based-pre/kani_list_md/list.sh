@@ -10,6 +10,9 @@ output=$(kani list -Z function-contracts src/lib.rs --format markdown)
 
 # Check that Kani prints the absolute path to kani-list.md
 absolute_path="$(cd "$(dirname "kani-list.md")" && pwd -P && cd - > /dev/null)/$(basename "kani-list.md")"
+if [[ "$OSTYPE" == msys* ]]; then
+    absolute_path='\\?\'"$(cygpath -aw "$absolute_path")"
+fi
 expected_last_line="Wrote list results to $absolute_path"
 last_line=$(echo "$output" | tail -n 1)
 

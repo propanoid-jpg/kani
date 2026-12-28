@@ -11,6 +11,9 @@ output=$(cargo kani list -Z function-contracts --format markdown)
 # Check that Kani prints the absolute path to target/kani/kani-list.md
 list_file="target/kani/kani-list.md"
 absolute_path="$(cd "$(dirname "$list_file")" && pwd -P && cd - > /dev/null)/$(basename "$list_file")"
+if [[ "$OSTYPE" == msys* ]]; then
+    absolute_path='\\?\'"$(cygpath -aw "$absolute_path")"
+fi
 expected_last_line="Wrote list results to $absolute_path"
 last_line=$(echo "$output" | tail -n 1)
 
