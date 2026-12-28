@@ -47,7 +47,7 @@ if ($Archive) {
 foreach ($sub in 'bin','library/kani','toolchain/bin') {
     New-Item -ItemType Directory -Force "$out/$sub" | Out-Null
 }
-foreach ($name in 'cbmc','goto-instrument','goto-analyzer','goto-cl') {
+foreach ($name in 'cbmc','goto-instrument','goto-analyzer','goto-cl','goto-synthesizer') {
     Copy-Item "$cbmc/$name.exe" "$out/bin"
 }
 # CBMC selects its command-line dialect by executable name.
