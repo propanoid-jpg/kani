@@ -21,6 +21,13 @@ $info = Get-Content "$install\build-info.json" -Raw | ConvertFrom-Json
 if ($info.profile -ne 'release' -or $info.target -ne 'x86_64-pc-windows-msvc' -or $info.revision -ne $Revision) {
     throw "Unexpected build metadata $info"
 }
+# Windows PowerShell 5.1 cannot create paths past MAX_PATH. Use Python for
+# fixture setup and cleanup only. It will not be on the verifier's PATH.
+$python = (Get-Command python.exe).Source
+$long = "$root\" + ('a' * 100) + '\' + ('b' * 100) + '\abi.rs'
+if ($long.Length -le 260) { throw 'Long path fixture too short' }
+& $python -c 'import pathlib, shutil, sys; p = pathlib.Path(sys.argv[1]); p.parent.mkdir(parents=True); shutil.copyfile(sys.argv[2], p)' $long "$PSScriptRoot\..\tests\windows\abi.rs"
+if ($LASTEXITCODE) { throw 'Cannot create long path fixture' }
 $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
 $env:RUSTUP_HOME = "$root\rustup"
 $env:CARGO_HOME = "$root\cargo"
@@ -42,6 +49,7 @@ function Test-Invocation([string]$Tool, [string[]]$Arguments, [int]$Code, [strin
 }
 $repo = Split-Path $PSScriptRoot
 Set-Location $root
+Test-Invocation kani @($long,'--output-format','terse') 0 'Complete - 1 successfully verified harnesses'
 foreach ($case in 'abi','heap') {
     Copy-Item "$repo\tests\windows\$case.rs" .
     Test-Invocation kani @("$case.rs",'--output-format','terse') 0 'Complete - [12] successfully verified harnesses, 0 failures'
@@ -85,4 +93,10 @@ Test-Invocation cargo-kani @('kani','--lib') 0 'Complete - 1 successfully verifi
 Test-Invocation cargo-kani @('list','--format','json') 0 'Wrote list results'
 if ((Get-Content target/kani/kani-list.json -Raw) -notmatch 'check_bounds') { throw 'Missing harness in list output' }
 Test-Invocation cargo-kani @('autoharness','-Zautoharness','--include-pattern','bounded','--output-format','regular') 0 'VERIFICATION:- SUCCESSFUL'
+Set-Location $repo
+if ((Split-Path (Resolve-Path -LiteralPath $root).Path) -ne (Resolve-Path $env:TEMP).Path) {
+    throw 'Unexpected temporary installation path'
+}
+& $python -c 'import shutil, sys; shutil.rmtree(sys.argv[1])' $root
+if ($LASTEXITCODE) { throw 'Cannot remove temporary installation' }
 Write-Host "Verified Windows release $Revision ($digest)"
