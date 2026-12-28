@@ -102,7 +102,13 @@ where
 
 /// We will use Cadical by default since it performed better than MiniSAT in our analysis.
 /// Note: Kissat was marginally better, but it is an external solver which could be more unstable.
+#[cfg(not(windows))]
 static DEFAULT_SOLVER: CbmcSolver = CbmcSolver::Cadical;
+
+// The upstream Windows MSI lacks CaDiCaL and falls back to MiniSAT.
+// Select it directly so exported verification results identify the right solver.
+#[cfg(windows)]
+static DEFAULT_SOLVER: CbmcSolver = CbmcSolver::Minisat;
 
 #[derive(Clone, Copy, Debug, Display, PartialEq, Eq)]
 pub enum VerificationStatus {
