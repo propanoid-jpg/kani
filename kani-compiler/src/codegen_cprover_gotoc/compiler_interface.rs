@@ -586,6 +586,11 @@ impl CodegenBackend for GotocCodegenBackend {
         let local_crate_name = crate_info.local_crate_name;
         // Create the rlib if one was requested.
         if requested_crate_types.contains(&CrateType::Rlib) {
+            // Only the rlib needs rustc's archive writer. Other outputs are
+            // metadata stubs, even when Cargo requests a cdylib alongside it.
+            // Passing both to link_binary invokes a nonexistent echo linker on MSVC.
+            let mut crate_info = crate_info;
+            crate_info.crate_types = vec![CrateType::Rlib];
             link_binary(
                 sess,
                 &ArArchiveBuilderBuilder,
