@@ -13,7 +13,8 @@ permissions:
 
 concurrency:
   group: windows-msvc-${{ github.ref }}
-  cancel-in-progress: true
+  # Retain the running baseline and queue the newest branch revision.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   regression:
