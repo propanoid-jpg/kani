@@ -198,12 +198,29 @@ pub fn function_coverage_results(
     // The filenames in "kaniraw" files are not absolute, so we need to match
     // them with the ones we have in the aggregated results (i.e., the filenames
     // in the "kanimap" files).
-    let filename = file.to_str()?;
+    // Windows metadata paths may have a verbatim prefix, while rustc
+    // reports ordinary paths with mixed separators in the coverage data.
+    #[cfg(windows)]
+    let normalized = |path: &Path| {
+        let Some(s) = path.to_str() else { return path.to_owned() };
+        if let Some(unc) = s.strip_prefix(r"\\?\UNC\") {
+            PathBuf::from(format!(r"\\{unc}"))
+        } else {
+            PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(s))
+        }
+    };
+    #[cfg(windows)]
+    let file = normalized(file);
     // Files without instrumented regions (e.g., source files of dependencies)
     // appear in "kanimap" files but not in the aggregated results.
     // TODO: The filenames in kaniraw files should be absolute, just like in metadata.
     // Otherwise the key for `results` just fails... <https://github.com/model-checking/kani/issues/3542>
-    let (_, file_results) = results.data.iter().find(|(p, _)| filename.ends_with(p.as_str()))?;
+    let (_, file_results) = results.data.iter().find(|(p, _)| {
+        let key = Path::new(p);
+        #[cfg(windows)]
+        let key = normalized(key);
+        file.ends_with(key)
+    })?;
     let function = &info.name;
     let fun_results = file_results.iter().find(|(f, _)| *f == *function);
     fun_results.cloned()
@@ -232,6 +249,23 @@ mod tests {
 
     fn function_info(name: &str) -> FunctionInfo {
         FunctionInfo { name: name.to_string(), start: (1, 1), end: (3, 2) }
+    }
+
+    #[test]
+    fn coverage_does_not_match_partial_directory_names() {
+        let results = combined_results("src/lib.rs", "read");
+        let file = Path::new("other-src/lib.rs");
+        assert!(function_coverage_results(&function_info("read"), file, &results).is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn matches_verbatim_windows_paths() {
+        let results = combined_results(r"C:/work\src/lib.rs", "read");
+        let file = Path::new(r"\\?\C:\work\src\lib.rs");
+        assert!(function_coverage_results(&function_info("read"), file, &results).is_some());
+        let other = Path::new(r"\\?\D:\work\src\lib.rs");
+        assert!(function_coverage_results(&function_info("read"), other, &results).is_none());
     }
 
     #[test]

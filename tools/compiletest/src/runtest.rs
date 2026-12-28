@@ -708,12 +708,11 @@ impl TestCx<'_> {
         if coverage_info.is_none() {
             self.fatal_proc_rec("failed to find the path to the coverage results", proc_res);
         }
-        let coverage_path = coverage_info
+        let (_, coverage_path) = coverage_info
             .unwrap()
-            .split(' ')
-            .next_back()
+            .split_once("Coverage results saved to ")
             .expect("couldn't retrieve path to the coverage results");
-        PathBuf::from(coverage_path)
+        PathBuf::from(coverage_path.trim_end())
     }
 }
 
