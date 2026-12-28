@@ -39,19 +39,10 @@ if ($Release -or $Archive) {
 }
 Confirm-ExitCode
 
-$msi = "$PWD\target\cbmc-6.11.0-win64.msi"
-if (!(Test-Path $msi)) {
-    curl.exe -fLsS https://github.com/diffblue/cbmc/releases/download/cbmc-6.11.0/cbmc-6.11.0-win64.msi -o $msi
-    Confirm-ExitCode
-}
-if ((Get-FileHash $msi).Hash -ne '8DCB29C2E91329898ECDE5B79198DAD2F4B5EBC5CB6B7D15E892C4FE26C6EA53') {
-    throw 'Unexpected CBMC MSI digest'
-}
-$extract = "$PWD\target\cbmc-win64"
-$arguments = '/a "{0}" /qn TARGETDIR="{1}"' -f $msi, $extract
-$process = Start-Process msiexec.exe -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
-if ($process.ExitCode) { throw "CBMC extraction failed ($($process.ExitCode))" }
-$cbmc = "$extract\cbmc\bin"
+# Keep the native build environment and its compiler flags out of Cargo.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot/build-windows-cbmc.ps1"
+Confirm-ExitCode
+$cbmc = "$PWD\target\cbmc-msvc"
 
 $out = "$PWD\target\kani-windows"
 if ($Release) { $out = "$PWD\target\kani-windows-release" }
@@ -149,11 +140,12 @@ $rustc | Set-Content "$out/rustc-version" -Encoding ascii -NoNewline
     toolchain = $env:RUSTUP_TOOLCHAIN
     rustc = $rustc
     cbmc = '6.11.0'
+    minisat = '2.2.1'
+    cadical = '3.0.0'
     cvc5 = '1.5.0'
     z3 = '5.5.0'
 } | ConvertTo-Json | Set-Content "$out/build-info.json" -Encoding ascii
-curl.exe -fLsS https://raw.githubusercontent.com/diffblue/cbmc/cbmc-6.11.0/LICENSE -o "$out/LICENSE-CBMC"
-Confirm-ExitCode
+Copy-Item "$cbmc/LICENSE-*" $out
 New-Item -ItemType Directory -Force "$out/toolchain/doc" | Out-Null
 Copy-Item "$tc/share/doc/rust" "$out/toolchain/doc" -Recurse -Force
 Write-Host "Windows binaries are ready in $out\bin"
