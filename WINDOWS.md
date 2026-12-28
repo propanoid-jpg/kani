@@ -35,9 +35,39 @@ staging and writes target/kani-windows-x64.zip. Both build the development
 profile. The local Rust installation is under target/rustup, so deleting
 target also removes the compiler cache.
 
-The test script runs the core Rust tests and the upstream kani suite.
-Use -Suite expected -Mode expected to select a different suite. Some fixtures
-need sh.exe from Git for Windows.
+## Windows regression
+
+See [the roadmap](WINDOWS-PLAN.md) for the current scope. The default run
+checks the Rust packages and the upstream kani suite. The windows suite
+is a short native smoke test with an ABI check, heap reallocation and a
+negative control. The full run reads the suite/mode pairs from the upstream
+regression script and adds windows. Git for Windows and Python 3 are required
+for the shell fixtures. Set KANI_TEST_BASH to the full path of Git Bash if
+the Git installation is outside the standard layout.
+
+    powershell.exe -NoProfile -File scripts/test-windows.ps1 -Suite windows
+    powershell.exe -NoProfile -File scripts/test-windows.ps1 -All -Inventory
+    powershell.exe -NoProfile -File scripts/test-windows.ps1 -All
+    powershell.exe -NoProfile -File scripts/test-windows.ps1 -SkipUnit -Suite cargo-ui
+    powershell.exe -NoProfile -File scripts/test-windows.ps1 -SkipUnit -Suite json-handler -Filter basic-export
+
+Discovery writes target/windows-inventory/summary.csv. Actual runs write
+target/windows-results/summary.csv and one pair of stdout/stderr files per
+suite. The CSV describes the latest invocation. Fixture discovery includes
+ignored cases, and kani-fixme scans the same files as kani. Do not sum those
+counts as distinct proofs. Both upstream Firecracker fixtures are ignored.
+Building the external Linux Firecracker submodule remains separate.
+
+The default per-process timeout is 2400 seconds. Override it with -Timeout
+and set RUST_TEST_THREADS to limit parallelism. A failure, timeout or empty
+selection returns a nonzero status. The full run continues after individual
+suite failures. Use a clean checkout because the shell fixtures can write
+into their own directories.
+
+The Windows MSVC regression workflow runs on pushes and pull requests to
+windows-msvc. It checks the build, unit tests, Windows proofs and an explicit
+Cargo manifest before the full matrix. Download the windows-regression
+artifact for the detailed logs, including on failed runs.
 
 ## Solver and layout details
 
