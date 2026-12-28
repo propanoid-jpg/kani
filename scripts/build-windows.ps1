@@ -1,6 +1,7 @@
 # Copyright Kani Contributors
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 # Run in a fresh PowerShell process. All tools stay under target.
+param([switch]$Archive)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $target = 'x86_64-pc-windows-msvc'
@@ -40,6 +41,9 @@ if ($process.ExitCode) { throw "CBMC extraction failed ($($process.ExitCode))" }
 $cbmc = "$extract\cbmc\bin"
 
 $out = "$PWD\target\kani-windows"
+if ($Archive) {
+    $out = "$PWD\target\package-$([guid]::NewGuid())\kani-windows"
+}
 foreach ($sub in 'bin','library/kani','toolchain/bin') {
     New-Item -ItemType Directory -Force "$out/$sub" | Out-Null
 }
@@ -83,14 +87,14 @@ New-Item -ItemType Directory -Force "$out/toolchain/$lib" | Out-Null
 Get-Content "$tc/lib/rustlib/manifest-rust-std-$target" |
     Where-Object { $_ -like "file:$lib/*" -and $_ -notlike '*.pdb' } |
     ForEach-Object { Copy-Item "$tc/$($_.Substring(5))" "$out/toolchain/$lib" }
-$archive = "$PWD\target\cvc5-Win64-x86_64-static.zip"
-if (!(Test-Path $archive)) {
-    curl.exe -fLsS https://github.com/cvc5/cvc5/releases/download/cvc5-1.5.0/cvc5-Win64-x86_64-static.zip -o $archive
+$solverZip = "$PWD\target\cvc5-Win64-x86_64-static.zip"
+if (!(Test-Path $solverZip)) {
+    curl.exe -fLsS https://github.com/cvc5/cvc5/releases/download/cvc5-1.5.0/cvc5-Win64-x86_64-static.zip -o $solverZip
 }
-if ((Get-FileHash $archive).Hash -ne '0a7a62acbe96f09834ff1b537594a7d459ad96db0cd722eaf85456515ad80043') {
+if ((Get-FileHash $solverZip).Hash -ne '0a7a62acbe96f09834ff1b537594a7d459ad96db0cd722eaf85456515ad80043') {
     throw 'Unexpected cvc5 archive digest'
 }
-Expand-Archive -Path $archive -DestinationPath target/cvc5 -Force
+Expand-Archive -Path $solverZip -DestinationPath target/cvc5 -Force
 Copy-Item target/cvc5/cvc5-Win64-x86_64-static/bin/cvc5.exe "$out/bin"
 Copy-Item target/cvc5/cvc5-Win64-x86_64-static/COPYING "$out/COPYING-cvc5"
 Copy-Item target/cvc5/cvc5-Win64-x86_64-static/licenses "$out/cvc5-licenses" -Recurse -Force
@@ -100,3 +104,8 @@ Confirm-ExitCode
 New-Item -ItemType Directory -Force "$out/toolchain/doc" | Out-Null
 Copy-Item "$tc/share/doc/rust" "$out/toolchain/doc" -Recurse -Force
 Write-Host "Windows binaries are ready in $out\bin"
+if ($Archive) {
+    tar.exe -a -cf target/kani-windows-x64.zip -C (Split-Path $out) kani-windows
+    Confirm-ExitCode
+    Get-FileHash target/kani-windows-x64.zip
+}
