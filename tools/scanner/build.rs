@@ -18,6 +18,10 @@ macro_rules! path_str {
 
 /// Configure the compiler to properly link the scanner binary with rustc's library.
 pub fn main() {
+    // Windows loads rustc_driver.dll from the toolchain bin directory on PATH.
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        return;
+    }
     // Add rustup to the rpath in order to properly link with the correct rustc version.
     let rustup_home = env::var("RUSTUP_HOME").unwrap();
     let rustup_tc = env::var("RUSTUP_TOOLCHAIN").unwrap();
