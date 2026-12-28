@@ -30,6 +30,7 @@ use rustc_demangle::demangle;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use std::env;
+#[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, BufReader};
@@ -655,6 +656,9 @@ pub async fn process_cbmc_output(
     // This will get us the process's exit code
     let status = process.wait().await?;
 
+    #[cfg(windows)]
+    let process_status = status.code().context("Missing CBMC exit code")?;
+    #[cfg(unix)]
     let process_status = match (status.code(), status.signal()) {
         // normal unix exit codes (cbmc uses currently 0-10)
         // https://github.com/diffblue/cbmc/blob/develop/src/util/exit_codes.h
