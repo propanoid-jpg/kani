@@ -29,7 +29,21 @@ def remove(path):
         pass
 
 
-def cleanup_group(pid):
+def check_parent(record, process):
+    pid = record["ppid"]
+    if os.name == "nt":
+        # The private cbmc.exe launcher starts the Python fake on Windows.
+        query = f'(Get-CimInstance Win32_Process -Filter "ProcessId={int(pid)}").ParentProcessId'
+        pid = int(subprocess.check_output(["powershell.exe", "-NoProfile", "-Command", query]))
+    assert pid == process.pid, (record, process.pid)
+
+
+def cleanup_group(process):
+    if os.name == "nt":
+        if process.poll() is None:
+            subprocess.run(["taskkill.exe", "/T", "/F", "/PID", str(process.pid)], check=True)
+        return
+    pid = process.pid
     try:
         os.killpg(pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
@@ -64,7 +78,7 @@ def start_kani(command, environment, root, groups, logs):
             stderr=subprocess.STDOUT,
             start_new_session=True,
         )
-    groups.append(process.pid)
+    groups.append(process)
     logs.append(log)
     return process
 
@@ -115,7 +129,8 @@ def main():
         release = root / "release"
         fake_bin = root / "bin"
         fake_bin.mkdir()
-        os.symlink(suite_dir / "fake_cbmc.py", fake_bin / "cbmc")
+        if os.name != "nt":
+            os.symlink(suite_dir / "fake_cbmc.py", fake_bin / "cbmc")
         test = root / "test.rs"
         shutil.copyfile(suite_dir / "test.rs", test)
 
@@ -136,6 +151,12 @@ def main():
         wait_for_next_utc_second()
 
         environment = os.environ.copy()
+        if os.name == "nt":
+            helper = suite_dir.parents[2] / "scripts" / "windows-fixture.py"
+            subprocess.run([sys.executable, helper, root / "bundle", "cbmc"], check=True)
+            base_command[0] = str(root / "bundle" / "bin" / "kani.exe")
+            environment.update(KANI_FIXTURE_INTERPRETER=sys.executable,
+                               KANI_FIXTURE_SCRIPT=str(suite_dir / "fake_cbmc.py"))
         environment.update(
             {
                 "PATH": f"{fake_bin}{os.pathsep}{environment['PATH']}",
@@ -152,23 +173,27 @@ def main():
             remove(release)
             process = start_kani(base_command, environment, root, groups, logs)
             record, marker = wait_for_marker(process, ready, output)
-            assert record["ppid"] == process.pid, (record, process.pid)
+            check_parent(record, process)
             marker_bytes = output.read_bytes()
-            os.kill(process.pid, signal.SIGKILL)
-            assert process.wait(timeout=5) == -signal.SIGKILL
+            if os.name == "nt":
+                cleanup_group(process)
+                assert process.wait(timeout=5) != 0
+            else:
+                os.kill(process.pid, signal.SIGKILL)
+                assert process.wait(timeout=5) == -signal.SIGKILL
             assert output.read_bytes() == marker_bytes
             assert marker["run_state"] == "INCOMPLETE"
             assert marker["started_at"] != seeded_export["started_at"]
             for key in ["outcome", "wall_time_s", "summary", "harnesses"]:
                 assert key not in marker, key
-            cleanup_group(process.pid)
+            cleanup_group(process)
 
             # Releasing CBMC replaces the marker with a terminal document from the same context.
             remove(ready)
             remove(release)
             process = start_kani(base_command, environment, root, groups, logs)
             record, marker = wait_for_marker(process, ready, output)
-            assert record["ppid"] == process.pid, (record, process.pid)
+            check_parent(record, process)
             wait_for_next_utc_second()
             release.touch()
             assert process.wait(timeout=POLL_TIMEOUT_S) == 0
@@ -216,8 +241,8 @@ def main():
             print_logs(logs)
             raise
         finally:
-            for pid in groups:
-                cleanup_group(pid)
+            for child in groups:
+                cleanup_group(child)
 
 
 if __name__ == "__main__":

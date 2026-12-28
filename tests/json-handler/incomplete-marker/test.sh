@@ -8,4 +8,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KANI_BIN="$(command -v kani)"
 CBMC_BIN="$(command -v cbmc)"
 
+if [[ "$OSTYPE" == msys* ]]; then
+    KANI_BIN="$(command -v kani.exe)"
+    CBMC_BIN="$(command -v cbmc.exe)"
+fi
 python3 "$SCRIPT_DIR/run.py" "$KANI_BIN" "$CBMC_BIN" "$SCRIPT_DIR"
