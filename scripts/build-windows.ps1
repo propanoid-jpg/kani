@@ -72,13 +72,23 @@ if ($env:VSCMD_ARG_TGT_ARCH -ne 'x64') {
     if (!$vs) { throw 'Install the MSVC x64 C++ build tools and Windows SDK' }
     & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -SkipAutomaticLocation
 }
-& "$cbmc/goto-cl.exe" /c /Fotarget\models.obj library\kani\windows_models.c
+# CBMC converts Windows arguments to UTF-8, but its narrow file APIs otherwise
+# resolve them in the system code page. Preserve the upstream execution level.
+$mt = (Get-Command mt.exe).Source
+foreach ($file in 'goto-cc','goto-cl','goto-instrument','goto-analyzer','goto-synthesizer','cbmc') {
+    $exe = "$out\bin\$file.exe"
+    & $mt -nologo "-inputresource:$exe;#1" -out:target/cbmc-original.manifest
+    Confirm-ExitCode
+    & $mt -nologo -manifest target/cbmc-original.manifest scripts/cbmc-windows.manifest "-outputresource:$exe;#1"
+    Confirm-ExitCode
+}
+& "$out/bin/goto-cl.exe" /c /Fotarget\models.obj library\kani\windows_models.c
 Confirm-ExitCode
 & "$out/bin/goto-cc.exe" target/models.obj --function kani_windows_link_models -o target/shim.gb
 Confirm-ExitCode
-& "$cbmc/goto-instrument.exe" --add-library --no-malloc-may-fail target/shim.gb "$out/library/kani/kani_lib.obj"
+& "$out/bin/goto-instrument.exe" --add-library --no-malloc-may-fail target/shim.gb "$out/library/kani/kani_lib.obj"
 Confirm-ExitCode
-$models = & "$cbmc/goto-instrument.exe" --show-goto-functions "$out/library/kani/kani_lib.obj"
+$models = & "$out/bin/goto-instrument.exe" --show-goto-functions "$out/library/kani/kani_lib.obj"
 Confirm-ExitCode
 foreach ($name in 'malloc','free','calloc','memcmp','memcpy','memmove','memset') {
     if (!($models -match "^$name ")) { throw "Missing model for $name" }
