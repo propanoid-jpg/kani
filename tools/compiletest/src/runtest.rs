@@ -467,9 +467,23 @@ impl TestCx<'_> {
             None
         };
 
-        // Create the command `time script` and run it from the test directory
-        let mut script_path_cmd = Command::new("time");
-        script_path_cmd.arg(script_path).current_dir(&self.testpaths.file);
+        // Git Bash handles the shell fixtures on Windows. Use an explicit
+        // interpreter so a system bash.exe (WSL) cannot intercept the test.
+        #[cfg(windows)]
+        let mut script_path_cmd = {
+            let mut cmd = Command::new(
+                env::var_os("KANI_TEST_BASH").expect("Set KANI_TEST_BASH to Git Bash"),
+            );
+            cmd.arg(script_path);
+            cmd
+        };
+        #[cfg(not(windows))]
+        let mut script_path_cmd = {
+            let mut cmd = Command::new("time");
+            cmd.arg(script_path);
+            cmd
+        };
+        script_path_cmd.current_dir(&self.testpaths.file);
         let proc_res = self.compose_and_run(script_path_cmd);
 
         // Compare with expected output if it was provided
@@ -606,7 +620,13 @@ impl TestCx<'_> {
         // *all* `lines`?
         // `trim()` added to ignore trailing and preceding whitespace
         str.windows(lines.len()).any(|subslice| {
-            subslice.iter().zip(lines).all(|(output, expected)| output.contains(expected.trim()))
+            subslice.iter().zip(lines).all(|(output, expected)| {
+                let expected = expected.trim();
+                output.contains(expected)
+                    || (cfg!(windows)
+                        && expected.contains('/')
+                        && output.replace('\\', "/").contains(expected))
+            })
         })
     }
 

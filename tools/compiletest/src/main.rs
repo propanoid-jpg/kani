@@ -150,7 +150,13 @@ pub fn parse_config(args: Vec<String>) -> Config {
     };
 
     let suite = matches.opt_str("suite").unwrap();
-    let src_base = opt_path(matches, "src-base", &["tests", suite.as_str()]);
+    // Git for Windows can check out the two suite symlinks as plain files.
+    // Use their known source directories without requiring symlink privileges.
+    let src_base = match (cfg!(windows), suite.as_str()) {
+        (true, "kani-fixme") => opt_path(matches, "src-base", &["tests", "kani"]),
+        (true, "kani-docs") => opt_path(matches, "src-base", &["docs"]),
+        _ => opt_path(matches, "src-base", &["tests", suite.as_str()]),
+    };
     let run_ignored = matches.opt_present("ignored");
     let mode = matches.opt_str("mode").unwrap().parse().expect("invalid mode");
     let timeout = matches.opt_str("timeout").map(|val| {
