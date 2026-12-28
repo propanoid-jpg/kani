@@ -58,8 +58,14 @@ pub(crate) fn json_ui_fixture(passing_checks: u32, trace_steps: usize) -> String
 fn pipe_fixture(bytes: &str, process_status: i32) -> Result<VerificationOutput> {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     runtime.block_on(async {
+        // Windows command lines cannot hold the larger CBMC fixtures.
+        use std::io::{Seek, Write};
+        let mut input = tempfile::tempfile()?;
+        input.write_all(bytes.as_bytes())?;
+        input.rewind()?;
         let mut child = tokio::process::Command::new("sh")
-            .args(["-c", "printf '%s' \"$1\"; exit \"$2\"", "cbmc-fixture", bytes])
+            .stdin(input)
+            .args(["-c", r#"cat || exit 99; exit "$1""#, "cbmc-fixture"])
             .arg(process_status.to_string())
             .kill_on_drop(true)
             .stdout(std::process::Stdio::piped())

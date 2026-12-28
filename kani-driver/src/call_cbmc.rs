@@ -1150,9 +1150,10 @@ pub(crate) mod tests {
                 ));
             }
             // Deliver a result prefix and leave stdout open while the parser awaits more.
-            script.push_str("printf '  {\\n    \"result\": [\\n      {\\n'; exec sleep 100");
+            script.push_str("printf '  {\\n    \"result\": [\\n      {\\n'; read -r unused");
 
             let mut child = TokioCommand::new("sh")
+                .stdin(std::process::Stdio::piped())
                 .arg("-c")
                 .arg(script)
                 .stdout(std::process::Stdio::piped())
