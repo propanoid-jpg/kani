@@ -766,13 +766,15 @@ fn check_target(session: &Session) {
     // looking for `arm64-apple-*`
     let is_arm64_darwin_target = session.target.llvm_target.starts_with("arm64-apple-");
 
-    if !is_x86_64_linux_target
+    let is_win64_msvc = session.target.llvm_target == "x86_64-pc-windows-msvc";
+    if !is_win64_msvc
+        && !is_x86_64_linux_target
         && !is_arm64_linux_target
         && !is_x86_64_darwin_target
         && !is_arm64_darwin_target
     {
         let err_msg = format!(
-            "Kani requires the target platform to be `x86_64-unknown-linux-gnu`, \
+            "Kani requires the target platform to be x86_64-pc-windows-msvc, `x86_64-unknown-linux-gnu`, \
             `aarch64-unknown-linux-gnu`, `x86_64-apple-*` or `arm64-apple-*`, but \
             it is {}",
             session.target.llvm_target
@@ -957,10 +959,7 @@ impl GotoCodegenResults {
 
 /// Builds a machine model which is required by CBMC
 fn new_machine_model(sess: &Session) -> MachineModel {
-    // The model assumes a `x86_64-unknown-linux-gnu`, `x86_64-apple-darwin`
-    // or `aarch64-apple-darwin` platform. We check the target platform in function
-    // `check_target` from src/kani-compiler/src/codegen_cprover_gotoc/compiler_interface.rs
-    // and error if it is not any of the ones we expect.
+    // check_target rejects unsupported ABIs before model construction.
     let architecture = &sess.target.arch;
     let os = &sess.target.os;
     let pointer_width = sess.target.pointer_width.into();
@@ -1002,13 +1001,15 @@ fn machine_model_for(
             let double_width = 64;
             let float_width = 32;
             let int_width = 32;
-            let long_double_width = 128;
-            let long_int_width = 64;
+            // MSVC uses LLP64 and represents long double as double.
+            let windows = matches!(os, Os::Windows);
+            let long_double_width = if windows { 64 } else { 128 };
+            let long_int_width = if windows { 32 } else { 64 };
             let long_long_int_width = 64;
             let short_int_width = 16;
             let single_width = 32;
-            let wchar_t_is_unsigned = false;
-            let wchar_t_width = 32;
+            let wchar_t_is_unsigned = windows;
+            let wchar_t_width = if windows { 16 } else { 32 };
 
             MachineModel {
                 architecture: match architecture {
@@ -1114,6 +1115,15 @@ where
 mod tests {
     use super::machine_model_for;
     use rustc_target::spec::{Arch, Os};
+
+    #[test]
+    fn win64_uses_llp64() {
+        let mm = machine_model_for(&Arch::X86_64, &Os::Windows, 64, 1, false);
+        assert_eq!((mm.pointer_width, mm.long_int_width, mm.long_long_int_width), (64, 32, 64));
+        assert_eq!(mm.long_double_width, 64);
+        assert_eq!(mm.wchar_t_width, 16);
+        assert!(mm.wchar_t_is_unsigned);
+    }
 
     /// `char` on aarch64 follows `core::ffi::c_char`: unsigned, except on Windows and Apple
     /// targets.
