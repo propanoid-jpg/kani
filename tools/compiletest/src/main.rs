@@ -278,6 +278,13 @@ pub fn run_tests(config: Config) {
     let test_refs: Vec<&test::TestDescAndFn> = tests.iter().collect();
     let tests = test::TestList::new(&test_refs, test::TestListOrder::Unsorted);
     let res = test::run_tests_console(&opts, tests);
+    let timeouts = runtest::TIMEOUTS.lock().unwrap();
+    if !timeouts.is_empty() {
+        for path in timeouts.iter() {
+            eprintln!("compiletest timeout: {}", path.display());
+        }
+        std::process::exit(1);
+    }
     match res {
         Ok(true) => {}
         Ok(false) => {

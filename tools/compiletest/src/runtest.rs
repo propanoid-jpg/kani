@@ -21,7 +21,11 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::str;
+use std::sync::Mutex;
 use std::thread;
+
+// A timeout must fail the suite even if the test expected a nonzero exit or panic.
+pub(crate) static TIMEOUTS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 use serde::{Deserialize, Serialize};
 use tracing::*;
@@ -130,7 +134,8 @@ impl TestCx<'_> {
                 Some(status) => status, // No timeout.
                 None => {
                     // Timeout. Kill process and print error.
-                    println!("Process timed out after {timeout:?}s: {cmdline}");
+                    TIMEOUTS.lock().unwrap().push(self.testpaths.file.clone());
+                    println!("Process timed out after {timeout:?}: {cmdline}");
                     // Killing only the Windows driver leaves the solver running
                     // with inherited pipe handles, blocking the reader threads below.
                     #[cfg(windows)]
