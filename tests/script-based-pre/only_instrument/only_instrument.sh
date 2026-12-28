@@ -55,6 +55,13 @@ shim=$(mktemp -d)
 printf '#!/usr/bin/env bash\nfor a in "$@"; do [ "$a" = --dfcc ] && exit 1; done\nexec %q "$@"\n' \
     "$(command -v goto-instrument)" > "$shim/goto-instrument"
 chmod +x "$shim/goto-instrument"
+if [[ "$OSTYPE" == msys* ]]; then
+    trap 'rm -f ./*.instrumented.out; rm -rf "$shim"' EXIT
+    python3 ../../../scripts/windows-fixture.py "$shim/bundle" goto-instrument
+    export KANI_FIXTURE_INTERPRETER="$KANI_TEST_BASH"
+    export KANI_FIXTURE_SCRIPT="$(cygpath -am "$shim/goto-instrument")"
+    export PATH="$shim/bundle/bin:$PATH"
+fi
 if out=$(PATH="$shim:$PATH" kani contracts.rs -Z unstable-options -Z function-contracts \
     --only-instrument 2>&1); then
     echo "error: goto-instrument failure not reported"

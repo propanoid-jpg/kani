@@ -9,6 +9,16 @@ set -o nounset
 
 REAL_CBMC=$(command -v cbmc)
 export REAL_CBMC
-export PATH=$(pwd)/bin:$PATH
+if [[ "$OSTYPE" == msys* ]]; then
+    set -e
+    shim=$(mktemp -d)
+    trap 'rm -rf "$shim"' EXIT
+    python3 ../../../scripts/windows-fixture.py "$shim/bundle" cbmc
+    export KANI_FIXTURE_INTERPRETER="$KANI_TEST_BASH"
+    export KANI_FIXTURE_SCRIPT="$(cygpath -am "$PWD/bin/cbmc")"
+    export PATH="$shim/bundle/bin:$PATH"
+else
+    export PATH=$(pwd)/bin:$PATH
+fi
 
 kani truncated_results.rs
