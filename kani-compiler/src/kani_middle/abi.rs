@@ -101,6 +101,12 @@ impl LayoutOf {
         })
     }
 
+    /// Immediate tail type and its offset before applying the runtime alignment.
+    pub fn dynamic_field(&self) -> (Ty, usize) {
+        let FieldsShape::Arbitrary { ref offsets } = self.layout.fields else { unreachable!() };
+        (self.last_field_layout().ty, offsets.last().unwrap().bytes())
+    }
+
     /// Return the size of the sized portion of this type.
     ///
     /// For a sized type, this function will return the size of the type.

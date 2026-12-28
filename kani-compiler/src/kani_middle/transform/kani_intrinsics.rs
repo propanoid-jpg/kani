@@ -442,23 +442,21 @@ impl IntrinsicGeneratorPass {
                 InsertPosition::Before,
             );
         } else if pointee_layout.has_trait_tail() {
-            // Return `size_of_dyn_object::<T, U>(ptr, head_size, head_align)`.
-            let tail_ty = pointee_layout.unsized_tail().unwrap();
+            // A nested DST needs independent padding at each field boundary.
+            let (model, tail_ty, offset) = if pointee_ty.kind().is_trait() {
+                (KaniModel::SizeOfDynObject, pointee_ty, 0)
+            } else {
+                let (field, offset) = pointee_layout.dynamic_field();
+                (KaniModel::SizeOfDynWrapper, field, offset)
+            };
             let mut instance_args = instance.args(); // This should contain `T` already.
             instance_args.0.push(GenericArgKind::Type(tail_ty)); // Now push the tail type `U`.
             let ptr = Operand::Copy(Place::from(Local::from(1usize)));
-            let head_size =
-                new_body.new_uint_operand(pointee_layout.size_of_head() as _, UintTy::Usize, span);
+            let head_size = new_body.new_uint_operand(offset as _, UintTy::Usize, span);
             let head_align =
                 new_body.new_uint_operand(pointee_layout.align_of_head() as _, UintTy::Usize, span);
             let operands = vec![ptr, head_size, head_align];
-            self.return_model(
-                &mut new_body,
-                &mut source,
-                KaniModel::SizeOfDynObject,
-                &instance_args,
-                operands,
-            );
+            self.return_model(&mut new_body, &mut source, model, &instance_args, operands);
         } else if pointee_layout.has_slice_tail() {
             // Return `size_of_slice_object::<T, U>(len, elem_size, head_size, align)`.
             let elem_ty = pointee_layout.unsized_tail_elem_ty().unwrap();

@@ -217,6 +217,8 @@ pub enum KaniModel {
     SetUntypedWrite,
     #[strum(serialize = "SizeOfDynObjectModel")]
     SizeOfDynObject,
+    #[strum(serialize = "SizeOfDynWrapperModel")]
+    SizeOfDynWrapper,
     #[strum(serialize = "SizeOfSliceObjectModel")]
     SizeOfSliceObject,
     #[strum(serialize = "SizeOfValRawModel")]

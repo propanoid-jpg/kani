@@ -295,6 +295,25 @@ macro_rules! generate_models {
         mod mem_models {
             use core::ptr::{self, DynMetadata, Pointee};
 
+            /// Compute a wrapper layout one level at a time. Only the metadata is read.
+            #[kanitool::fn_marker = "SizeOfDynWrapperModel"]
+            pub(crate) fn size_of_dyn_wrapper<T: ?Sized, U: ?Sized>(
+                ptr: *const T,
+                offset: usize,
+                head_align: usize,
+            ) -> Option<usize>
+            where
+                U: Pointee<Metadata = <T as Pointee>::Metadata>,
+            {
+                let tail = ptr::from_raw_parts::<U>(ptr.cast::<()>(), ptr::metadata(ptr));
+                let align = crate::kani::mem::checked_align_of_raw(tail)?;
+                let size = crate::kani::mem::checked_size_of_raw(tail)?;
+                let start = offset.checked_next_multiple_of(align)?;
+                let total =
+                    start.checked_add(size)?.checked_next_multiple_of(align.max(head_align))?;
+                (total <= isize::MAX as usize).then_some(total)
+            }
+
             /// Retrieve the size of the object pointed by the given raw pointer.
             ///
             /// Where `U` is a trait, and `T` is either equal to `U` or has a tail `U`.

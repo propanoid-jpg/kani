@@ -953,6 +953,7 @@ fn skip_body(kani: &KaniLibrary, instance: Instance) -> bool {
             | KaniModel::PtrOffsetFromUnsigned
             | KaniModel::PanicStub
             | KaniModel::SizeOfDynObject
+            | KaniModel::SizeOfDynWrapper
             | KaniModel::SizeOfSliceObject
             | KaniModel::SizeOfVal
             | KaniModel::WriteAnySlice
