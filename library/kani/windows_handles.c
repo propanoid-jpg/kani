@@ -11,6 +11,10 @@
 #define ERROR_INVALID_HANDLE 6u
 #define ERROR_NOT_ENOUGH_MEMORY 8u
 
+// Zero denotes a process handle. File duplicates share an open description.
+static unsigned handle_file[KANI_HANDLE_LIMIT];
+static void retain_open(unsigned id);
+static void release_open(unsigned id);
 static unsigned handle_count;
 static uint32_t handle_flags[KANI_HANDLE_LIMIT];
 static __CPROVER_bool handle_live[KANI_HANDLE_LIMIT];
@@ -58,12 +62,27 @@ int __kani_win32_SetHandleInformation(void *handle, uint32_t mask, uint32_t flag
     return succeed_handle();
 }
 
+static void *issue_handle(unsigned file, int inherit) {
+    __KANI_assert(handle_count < KANI_HANDLE_LIMIT, "Win32 handle model bound exceeded");
+    unsigned i = handle_count++;
+    handle_flags[i] = inherit ? INHERIT : 0;
+    handle_live[i] = 1;
+    handle_file[i] = file;
+    if (file) retain_open(file);
+    return handle_token(i);
+}
+
+static void release_handle(unsigned i) {
+    handle_live[i] = 0;
+    if (handle_file[i]) release_open(handle_file[i]);
+}
+
 int __kani_win32_CloseHandle(void *handle) {
     unsigned i = handle_slot(handle);
     __KANI_assert(i != KANI_HANDLE_LIMIT, "CloseHandle requires an owned Win32 handle");
     __KANI_assert(handle_live[i], "CloseHandle called on an already closed handle");
     if (handle_flags[i] & PROTECT_FROM_CLOSE) return fail_handle(ERROR_INVALID_HANDLE);
-    handle_live[i] = 0;
+    release_handle(i);
     return succeed_handle();
 }
 
@@ -74,21 +93,16 @@ int __kani_win32_DuplicateHandle(void *from, void *source, void *to, void **out,
     __KANI_assert(out != 0, "Win32 model requires a duplicate output pointer");
     __KANI_assert((options & DUPLICATE_SAME_ACCESS) && !(options & ~3u),
                   "Win32 model requires DUPLICATE_SAME_ACCESS");
-    if (source != self) {
-        unsigned i = handle_slot(source);
-        if (i == KANI_HANDLE_LIMIT || !handle_live[i]) return fail_handle(ERROR_INVALID_HANDLE);
-        if (options & DUPLICATE_CLOSE_SOURCE) {
-            __KANI_assert(!(handle_flags[i] & PROTECT_FROM_CLOSE),
-                          "unsupported protected DUPLICATE_CLOSE_SOURCE");
-            // Windows consumes the source even when duplication fails.
-            handle_live[i] = 0;
-        }
-    }
-    if (__VERIFIER_nondet___CPROVER_bool()) return fail_handle(ERROR_NOT_ENOUGH_MEMORY);
-    __KANI_assert(handle_count < KANI_HANDLE_LIMIT, "Win32 handle model bound exceeded");
-    unsigned i = handle_count++;
-    handle_flags[i] = inherit ? INHERIT : 0;
-    handle_live[i] = 1;
-    *out = handle_token(i);
-    return succeed_handle();
+    unsigned i = source == self ? KANI_HANDLE_LIMIT : handle_slot(source);
+    if (source != self && (i == KANI_HANDLE_LIMIT || !handle_live[i]))
+        return fail_handle(ERROR_INVALID_HANDLE);
+    int consume = source != self && (options & DUPLICATE_CLOSE_SOURCE);
+    if (consume)
+        __KANI_assert(!(handle_flags[i] & PROTECT_FROM_CLOSE),
+                      "unsupported protected DUPLICATE_CLOSE_SOURCE");
+    int failed = __VERIFIER_nondet___CPROVER_bool();
+    // Retain before releasing so a transfer cannot complete pending deletion.
+    if (!failed) *out = issue_handle(source == self ? 0 : handle_file[i], inherit);
+    if (consume) release_handle(i);
+    return failed ? fail_handle(ERROR_NOT_ENOUGH_MEMORY) : succeed_handle();
 }

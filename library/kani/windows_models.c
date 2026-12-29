@@ -11,6 +11,8 @@ __CPROVER_bool __VERIFIER_nondet___CPROVER_bool(void);
 #include "windows_api.c"
 #include "windows_heap.c"
 #include "windows_handles.c"
+#include "windows_paths.c"
+#include "windows_files.c"
 
 // Use CBMC's library implementations for both Rust floating point widths.
 // Force model selection before removing the packaging entry point.
