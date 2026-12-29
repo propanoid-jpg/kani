@@ -86,7 +86,11 @@ Test-Invocation kissat @('--version') 0 '^4\.0\.1'
 foreach ($solver in 'minisat','cadical','kissat') {
     $name = @{ minisat='MiniSAT'; cadical='CaDiCaL'; kissat='External SAT solver' }[$solver]
     $prefix = "Solving with $name[\s\S]*"
-    Test-Invocation kani @('heap.rs','--harness','heap_round_trip','--solver',$solver) 0 ($prefix + 'VERIFICATION:- SUCCESSFUL')
+    Test-Invocation kani @('heap.rs','--harness','heap_round_trip','--solver',$solver,'-Zexport-json','--export-json',"$solver.json") 0 ($prefix + 'VERIFICATION:- SUCCESSFUL')
+    $report = Get-Content "$solver.json" -Raw | ConvertFrom-Json
+    if ($report.harnesses.Count -ne 1 -or $report.harnesses[0].resolved_solver -ne $solver) {
+        throw "Incorrect solver reported for $solver"
+    }
     Test-Invocation kani @('proof.rs','--solver',$solver) 1 ($prefix + 'assertion failed: x != 42')
 }
 $before = Get-Content proof.rs -Raw
