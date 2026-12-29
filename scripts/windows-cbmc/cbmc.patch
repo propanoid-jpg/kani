@@ -51,3 +51,11 @@
 +              << "', is not available." << messaget::eom;
 +  exit(CPROVER_EXIT_USAGE_ERROR);
  }
+--- a/src/solvers/sat/satcheck_cadical.cpp
++++ b/src/solvers/sat/satcheck_cadical.cpp
+@@ -186,2 +186,5 @@
+   solver->set("factor", 0);
++  // CaDiCaL 3.0.0 can invalidate its gate table during incremental solving
++  // with MSVC (Closure::update_xor_gate). Skip this optional optimization.
++  solver->set("congruence", 0);
+ }
