@@ -96,6 +96,41 @@ See Microsoft's [heap functions](https://learn.microsoft.com/en-us/windows/win32
 [handle functions](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/)
 and [last-error semantics](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-setlasterror).
 
+## Windows file model
+
+The development branch starts each proof with an empty private filesystem.
+Modeled calls never access host files. Relative paths resolve under the
+root of drive C. The model compares UTF-16 code units, folds ASCII case
+and accepts ordinary drive and UNC paths, verbatim drive and UNC prefixes
+and the NT drive prefix. Unpaired surrogates remain distinct from the
+replacement character. Use simple regular-file names. Directory traversal,
+reserved devices, dot components and Unicode case folding are out of scope.
+
+- GetFullPathNameW models buffer sizing and the last path component.
+  DeleteFileW on an empty name returns ERROR_PATH_NOT_FOUND. Deleting
+  a missing ordinary file returns ERROR_FILE_NOT_FOUND.
+- CreateFileW models all five creation dispositions, generic read/write,
+  Rust append access and sharing conflicts. OPEN_ALWAYS and CREATE_ALWAYS
+  report whether the file existed. SetFileInformationByHandle supports
+  truncation via FileAllocationInfo and FileEndOfFileInfo.
+- ReadFile and WriteFile share state with synchronous NtReadFile and
+  NtWriteFile. The latter update the x64 IO_STATUS_BLOCK. Reads stop at EOF.
+  Each open has its own position. DuplicateHandle shares the position and
+  pending deletion completes only after the final close.
+- Bounds are four named files, 32 normalized UTF-16 units per path,
+  64 bytes per file and eight issued handles shared with process duplicates.
+  Exceeding a bound fails verification. The model excludes resource
+  exhaustion, sparse writes, short writes, security descriptors, reparse
+  behavior and asynchronous I/O.
+
+Tests exercise Win32 directly and std::fs::File read/write via owned handles.
+Large combined Rust I/O proofs can spend substantial time in error cleanup.
+Keep unwinding assertions enabled when selecting loop and recursion bounds.
+
+See Microsoft's [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)
+and [DeleteFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-deletefilew)
+documentation for the native sharing and deletion rules.
+
 ## Windows regression
 
 See [the roadmap](WINDOWS-PLAN.md) for the current scope. The default run
@@ -174,6 +209,5 @@ verification does not require a Cargo metadata stub next to the input file.
 
 The upstream Linux and macOS release installer does not install this preview.
 Two upstream POSIX tests require sysconf and posix_memalign
-from a private libc crate absent on MSVC. The Slice/pathbuf test reaches the
-unsupported Windows DeleteFileW call. These tests remain enabled so failures
+from a private libc crate absent on MSVC. These tests remain enabled so failures
 are visible. Do not treat a timeout or an unsupported call as a proof.

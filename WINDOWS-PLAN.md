@@ -120,13 +120,17 @@ The archive smoke run checks reachability of allocation and duplication
 failures. Ten negative controls require specific counterexamples, including
 a freed block, a destroyed heap, wrong owner, stale handle and double close.
 In-place size changes, numeric handle reuse, access control and cross-process
-duplication are not modeled. Add file handles in stage 5 and synchronization
-in stage 6.
+duplication are not modeled. Stage 5 adds file handles. Synchronization
+remains in stage 6.
 
 ## 5. Filesystem and UTF-16 (P1)
 
-Model file open, read, write, delete and close with consistent state and error
-paths. Cover Windows path prefixes, empty paths and non-Unicode OsString data.
+The bounded synchronous file model is in [WINDOWS.md](WINDOWS.md).
+The original Slice/pathbuf.rs proof passes at unwind 3. Tests cover
+creation, truncation, sharing, EOF, duplicate offsets, pending deletion,
+relative and prefixed UTF-16 names and unpaired OsString surrogates.
+Three additional counterexamples check writes after close, denied deletion
+and file capacity. Directory state and asynchronous I/O remain out of scope.
 
 ## 6. Synchronization and TLS (P1)
 
