@@ -48,10 +48,17 @@ fn main() {
 /// Adds Kani to the current `PATH` environment variable.
 fn add_kani_to_path() {
     let cwd = env::current_dir().unwrap();
-    let bin = if cfg!(windows) { "target/kani-windows/bin" } else { "target/debug" };
+    let bin = if cfg!(windows) {
+        env::var_os("KANI_TEST_BUNDLE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| cwd.join("target/kani-windows"))
+            .join("bin")
+    } else {
+        cwd.join("target/debug")
+    };
     let path = env::var_os("PATH").unwrap_or_default();
     // Git Bash would otherwise select scripts/kani before the packaged kani.exe.
-    let mut dirs = [cwd.join("scripts"), cwd.join(bin)];
+    let mut dirs = [cwd.join("scripts"), bin];
     if cfg!(windows) {
         dirs.reverse();
     }

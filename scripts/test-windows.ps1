@@ -81,6 +81,7 @@ cargo build --locked -p compiletest -p kani-cov
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 # Keep the runner separate from the release proxies in target/debug.
 Copy-Item target/debug/compiletest.exe,target/debug/kani-cov.exe $runner
+$env:KANI_TEST_BUNDLE = $bundle
 $env:Path = "$runner;$bundle/bin;$bundle/toolchain/bin;$env:Path"
 if (!$Inventory -and $matrix.Values -contains 'exec') {
     # Scripts that copy the Rust library need the development toolchain's
