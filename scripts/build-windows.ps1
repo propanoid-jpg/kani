@@ -67,6 +67,13 @@ if ($env:VSCMD_ARG_TGT_ARCH -ne 'x64') {
     if (!$vs) { throw 'Install the MSVC x64 C++ build tools and Windows SDK' }
     & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -SkipAutomaticLocation
 }
+# Ship the x64 app-local VC runtime for both entry points and private Rust
+# tools. Use only redistributable files from the selected toolset.
+$crt = Get-Item "$env:VCToolsRedistDir/x64/Microsoft.VC*.CRT" | Select-Object -First 1
+if (!$crt) { throw 'Missing Visual C++ x64 redistributable directory' }
+foreach ($dir in "$out/bin","$out/toolchain/bin") {
+    Copy-Item "$crt/msvcp140*.dll","$crt/vcruntime140*.dll" $dir
+}
 # CBMC converts Windows arguments to UTF-8, but its narrow file APIs otherwise
 # resolve them in the system code page. Preserve the upstream execution level.
 $mt = (Get-Command mt.exe).Source

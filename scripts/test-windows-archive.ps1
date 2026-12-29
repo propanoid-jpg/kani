@@ -17,6 +17,11 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::ExtractToDirectory($Archive, $root)
 $install = "$root\kani-windows"
 $bin = "$install\bin"
+foreach ($dir in $bin,"$install/toolchain/bin") {
+    foreach ($dll in 'vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll') {
+        if (!(Test-Path "$dir/$dll")) { throw "Missing app-local runtime $dir/$dll" }
+    }
+}
 $info = Get-Content "$install\build-info.json" -Raw | ConvertFrom-Json
 if ($info.profile -ne 'release' -or $info.target -ne 'x86_64-pc-windows-msvc' -or $info.revision -ne $Revision) {
     throw "Unexpected build metadata $info"
