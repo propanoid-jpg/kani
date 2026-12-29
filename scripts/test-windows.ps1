@@ -29,6 +29,11 @@ foreach ($line in $block.Groups[1].Value.Split([char]10)) {
     if ($line -notmatch '^\s*"([\w-]+) ([\w-]+)"\s*$') { throw "Unexpected suite entry $line" }
     $matrix.Add($Matches[1], $Matches[2])
 }
+$llbc = (Test-Path "$bundle/build-info.json") -and (Get-Content "$bundle/build-info.json" -Raw | ConvertFrom-Json).llbc
+if ($llbc) {
+    $matrix.Add('llbc', 'expected')
+    $matrix.Add('llbc-cargo', 'cargo-kani')
+}
 if ($matrix.Count -lt 2) { throw 'Empty upstream regression matrix' }
 if ($Inventory -and $Filter) { throw 'Inventory lists whole suites, without filters' }
 if ($All -and ($Filter -or $Mode -or $PSBoundParameters.ContainsKey('Suite'))) {
@@ -101,6 +106,7 @@ $results = @()
 foreach ($entry in $matrix.GetEnumerator()) {
     $name = $entry.Key
     $options = @('--suite', $name, '--mode', $entry.Value, '--force-rerun')
+    if ($name -in 'llbc','llbc-cargo') { $options += '--require-success' }
     if ($Inventory) { $options += '--dry-run' }
     else { $options += @('--timeout', $Timeout, '--no-fail-fast') }
     Write-Host "Running $name ($($entry.Value))"

@@ -78,6 +78,11 @@ foreach ($case in 'events','tls','locks') {
 Test-Invocation kani @('events.rs','--harness','event_transitions') 0 '2 of 2 cover properties satisfied'
 Test-Invocation kani @('tls.rs') 0 '2 of 2 cover properties satisfied'
 Test-Invocation kani @('locks.rs','--output-format','terse') 0 'Complete - 3 successfully verified harnesses'
+if ($info.llbc) {
+    Copy-Item "$repo/tests/llbc/basic0/test.rs" .
+    Test-Invocation kani @('test.rs','-Zlean','--print-llbc') 0 'pub fn is_zero'
+    if (!(Get-ChildItem -Filter 'test*.llbc' | Where-Object Length)) { throw 'No LLBC artifact' }
+}
 # Fail any attempt to preprocess a missing math model at proof time.
 Copy-Item "$repo\tests\windows\math.rs" .
 $savedCl = $env:CL

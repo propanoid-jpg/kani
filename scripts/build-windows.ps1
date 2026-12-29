@@ -1,7 +1,7 @@
 # Copyright Kani Contributors
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 # Run in a fresh PowerShell process. All tools stay under target.
-param([switch]$Archive, [switch]$Release)
+param([switch]$Archive, [switch]$Release, [switch]$Llbc)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $target = 'x86_64-pc-windows-msvc'
@@ -23,17 +23,19 @@ if (!(Test-Path "$tc/bin/rustc.exe")) {
     rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component rustc-dev,rust-src,llvm-tools,rustfmt --no-self-update
     Confirm-ExitCode
 }
+$features = @()
+if ($Llbc) { $features = @('--features', 'kani-compiler/llbc') }
 $profile = 'debug'
 $sysroot = "$PWD\target\kani"
 if ($Release -or $Archive) {
     $profile = 'release'
     $sysroot = "$PWD\target\release-sysroot"
     $env:KANI_SYSROOT = $sysroot
-    cargo build-dev -- --release --locked
+    cargo build-dev -- --release --locked @features
     Confirm-ExitCode
     cargo build --release --locked -p kani-cov
 } else {
-    cargo build-dev -- --locked
+    cargo build-dev -- --locked @features
     Confirm-ExitCode
     cargo build --locked -p kani-cov
 }
@@ -101,7 +103,14 @@ foreach ($api in 'GetLastError','SetLastError','GetProcessHeap','HeapCreate','He
                   'HeapAlloc','HeapReAlloc','HeapFree','HeapSize','GetCurrentProcess',
                   'DuplicateHandle','CloseHandle','GetHandleInformation','SetHandleInformation',
                   'CreateFileW','GetFullPathNameW','DeleteFileW','ReadFile','WriteFile',
-                  'SetFileInformationByHandle','NtReadFile','NtWriteFile','RtlNtStatusToDosError') {
+                  'SetFileInformationByHandle','NtReadFile','NtWriteFile','RtlNtStatusToDosError',
+                  'GetSystemInfo','TlsAlloc','TlsGetValue','TlsSetValue','TlsFree',
+                  'InitializeSRWLock','AcquireSRWLockExclusive','AcquireSRWLockShared',
+                  'TryAcquireSRWLockShared','TryAcquireSRWLockExclusive','ReleaseSRWLockShared',
+                  'ReleaseSRWLockExclusive','InitializeCriticalSection','EnterCriticalSection',
+                  'TryEnterCriticalSection','LeaveCriticalSection','DeleteCriticalSection',
+                  'CreateEventW','SetEvent','ResetEvent','WaitForSingleObject','WaitOnAddress',
+                  'WakeByAddressSingle','WakeByAddressAll') {
     if (!($models -match "^__kani_win32_$api ")) { throw "Missing Win32 model for $api" }
 }
 
@@ -156,6 +165,7 @@ $rustc | Set-Content "$out/rustc-version" -Encoding ascii -NoNewline
     kani = $version
     revision = $revision
     profile = $profile
+    llbc = [bool]$Llbc
     target = $target
     toolchain = $env:RUSTUP_TOOLCHAIN
     rustc = $rustc

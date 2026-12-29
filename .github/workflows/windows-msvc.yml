@@ -36,7 +36,9 @@ jobs:
           key: cbmc-windows-2022-x64-${{ hashFiles('scripts/build-windows-cbmc.ps1', 'scripts/windows-cbmc/**') }}
       - name: Build pinned verifier and Windows tools
         id: build
-        run: ./scripts/build-windows.ps1
+        run: ./scripts/build-windows.ps1 -Llbc
+      - name: Cross-compile the ARM64 ABI probe
+        run: ./scripts/test-windows-arm64.ps1
       - name: Rust tests and Windows smoke proofs
         run: ./scripts/test-windows.ps1 -Suite windows
       - name: Verify Cargo manifest selection outside the fixture

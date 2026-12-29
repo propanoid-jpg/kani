@@ -12,7 +12,7 @@ publish = false
 cbmc = { path = "../cprover_bindings", package = "cprover_bindings", optional = true }
 charon = { path = "../charon/charon", optional = true, default-features = false } 
 clap = { version = "4.4.11", features = ["derive", "cargo"] }
-indexmap = { version = "2.7.1", features = ["serde"] }
+indexmap = { version = "2.7.1", optional = true, features = ["serde"] }
 itertools = "0.15"
 kani_metadata = { path = "../kani_metadata" }
 lazy_static = "1.5.0"
@@ -32,7 +32,7 @@ tracing-tree = "0.4.0"
 # Future proofing: enable backend dependencies using feature.
 [features]
 default = ['cprover']
-llbc = ['charon', 'serde']
+llbc = ['charon', 'serde', 'dep:indexmap']
 cprover = ['cbmc', 'num', 'serde']
 
 [package.metadata.rust-analyzer]

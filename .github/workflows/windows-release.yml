@@ -30,7 +30,7 @@ jobs:
           path: target/cbmc-msvc
           key: cbmc-windows-2022-x64-${{ hashFiles('scripts/build-windows-cbmc.ps1', 'scripts/windows-cbmc/**') }}
       - name: Build optimized archive
-        run: ./scripts/build-windows.ps1 -Archive
+        run: ./scripts/build-windows.ps1 -Archive -Llbc
       - name: Verify extracted binaries offline
         run: ./scripts/test-windows-archive.ps1
       - name: Run Rust tests and Windows proofs
