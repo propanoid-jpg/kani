@@ -3,7 +3,7 @@
 //! This module implements foreign function handling.
 //!
 //! Kani currently only support CBMC built-in functions that are declared in the `cprover_bindings`
-//! crate, and allocation functions defined in `kani_lib.c`.
+//! crate, the allocator in `kani_lib.c`, and selected Windows x64 system functions.
 //!
 //! All other functions will be replaced by an unimplemented check, due to current issues with
 //! linking and usability unless unstable C-FFI support is enabled.
@@ -48,6 +48,62 @@ lazy_static! {
 const CLAUSE_FN_PTR_CHECK: &str = "__VERIFIER_kani_clause_fn_ptr_check";
 
 impl GotocCtx<'_, '_> {
+    /// Only route matching foreign declarations to the packaged Windows models.
+    /// A different ABI or signature must still go through normal FFI handling.
+    fn windows_model(&self, instance: Instance) -> Option<String> {
+        use rustc_public::ty::{IntTy, UintTy};
+
+        if self.tcx.sess.target.llvm_target != "x86_64-pc-windows-msvc" {
+            return None;
+        }
+        #[derive(Clone, Copy, PartialEq)]
+        enum Arg {
+            Pointer,
+            Size,
+            Dword,
+            Bool,
+            Void,
+        }
+        use Arg::*;
+        let name = instance.mangled_name();
+        let (params, result): (&[Arg], Arg) = match name.as_str() {
+            "GetLastError" => (&[], Dword),
+            "SetLastError" => (&[Dword], Void),
+            "GetProcessHeap" | "GetCurrentProcess" => (&[], Pointer),
+            "HeapAlloc" => (&[Pointer, Dword, Size], Pointer),
+            "HeapReAlloc" => (&[Pointer, Dword, Pointer, Size], Pointer),
+            "HeapFree" => (&[Pointer, Dword, Pointer], Bool),
+            "HeapSize" => (&[Pointer, Dword, Pointer], Size),
+            "CloseHandle" => (&[Pointer], Bool),
+            "DuplicateHandle" => (&[Pointer, Pointer, Pointer, Pointer, Dword, Bool, Dword], Bool),
+            "GetHandleInformation" => (&[Pointer, Pointer], Bool),
+            "SetHandleInformation" => (&[Pointer, Dword, Dword], Bool),
+            _ => return None,
+        };
+        let sig = instance.ty().kind().fn_sig().unwrap().value;
+        if sig.c_variadic {
+            return None;
+        }
+        let abi = instance.fn_abi().unwrap();
+        if abi.conv != CallConvention::C
+            || !abi.args.iter().all(|arg| matches!(arg.mode, PassMode::Direct(_)))
+            || !matches!(abi.ret.mode, PassMode::Direct(_) | PassMode::Ignore)
+        {
+            return None;
+        }
+        let classify = |ty: Ty| match ty.kind() {
+            TyKind::RigidTy(RigidTy::RawPtr(..)) => Some(Pointer),
+            TyKind::RigidTy(RigidTy::Uint(UintTy::Usize)) => Some(Size),
+            TyKind::RigidTy(RigidTy::Uint(UintTy::U32)) => Some(Dword),
+            TyKind::RigidTy(RigidTy::Int(IntTy::I32)) => Some(Bool),
+            _ if ty.kind().is_unit() => Some(Void),
+            _ => None,
+        };
+        (sig.inputs().iter().map(|ty| classify(*ty)).eq(params.iter().copied().map(Some))
+            && classify(sig.output()) == Some(result))
+        .then(|| format!("__kani_win32_{name}"))
+    }
+
     /// Generate the symbol and symbol table entry for foreign items.
     ///
     /// CBMC built-in functions that are supported by Kani are always added to the symbol table, and
@@ -60,7 +116,12 @@ impl GotocCtx<'_, '_> {
         let trimmed_fn_name = instance.trimmed_name().intern();
         let mangled_fn_name = instance.mangled_name().intern();
         let loc = self.codegen_span_stable(instance.def.span());
-        if self.symbol_table.contains(mangled_fn_name) {
+        if let Some(model) = self.windows_model(instance) {
+            self.ensure(&model, |gcx, name| {
+                let typ = gcx.codegen_ffi_type(instance);
+                Symbol::function(name, typ, None, instance.name(), loc).with_is_extern(true)
+            })
+        } else if self.symbol_table.contains(mangled_fn_name) {
             // Symbol has been added (a built-in CBMC function)
             self.symbol_table.lookup(mangled_fn_name).unwrap()
         } else if self.symbol_table.contains(trimmed_fn_name) {
