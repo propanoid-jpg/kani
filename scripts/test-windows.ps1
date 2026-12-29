@@ -140,7 +140,8 @@ foreach ($entry in $matrix.GetEnumerator()) {
         $count = [int]$Matches[1]
         $ignored = [regex]::Matches($text, '(?m)\.\.\. ignore\r?$').Count
         if (!$code -and $count) { $status = 'discovered' }
-    } elseif (!$Inventory -and $text -match '(?m)^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;') {
+    # Failed fixtures can print their own test summary before compiletest's.
+    } elseif (!$Inventory -and $text -match '(?m)^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;[^\r\n]*\s*\z') {
         $passed = [int]$Matches[1]
         $failed = [int]$Matches[2]
         $ignored = [int]$Matches[3]
