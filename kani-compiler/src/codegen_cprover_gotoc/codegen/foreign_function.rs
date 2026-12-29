@@ -146,7 +146,11 @@ impl GotocCtx<'_, '_> {
         let loc = self.codegen_span_stable(instance.def.span());
         if let Some(model) = self.windows_model(instance) {
             self.ensure(&model, |gcx, name| {
-                let typ = gcx.codegen_ffi_type(instance);
+                let nt_io = matches!(
+                    model.as_str(),
+                    "__kani_win32_NtReadFile" | "__kani_win32_NtWriteFile"
+                );
+                let typ = gcx.codegen_ffi_type_inner(instance, nt_io);
                 Symbol::function(name, typ, None, instance.name(), loc).with_is_extern(true)
             })
         } else if self.symbol_table.contains(mangled_fn_name) {
@@ -335,6 +339,10 @@ impl GotocCtx<'_, '_> {
 
     /// Generate type for the given foreign instance.
     fn codegen_ffi_type(&mut self, instance: Instance) -> Type {
+        self.codegen_ffi_type_inner(instance, false)
+    }
+
+    fn codegen_ffi_type_inner(&mut self, instance: Instance, nt_io: bool) -> Type {
         let fn_name = instance.mangled_name();
         let loc = self.codegen_span_stable(instance.def.span());
         if self.is_unsupported_variadic(instance) {
@@ -376,7 +384,11 @@ impl GotocCtx<'_, '_> {
                 // `kani_lib.c` at link time, leaving the allocator body unlinked (so it
                 // havocs and may "fail", making the OOM path reachable). Represent it as
                 // `size_t` for FFI so the definitions link.
-                let arg_type = if is_alignment(arg.ty) {
+                let arg_type = if nt_io && idx == 2 {
+                    // Option<extern fn> uses the null pointer niche. Match the model's
+                    // void* parameter so codegen_foreign_call preserves the ABI bits.
+                    Type::void_pointer()
+                } else if is_alignment(arg.ty) {
                     Type::size_t()
                 } else if let Some(pointee) = nonnull_pointee(arg.ty) {
                     self.codegen_ty_stable(pointee).to_pointer()
