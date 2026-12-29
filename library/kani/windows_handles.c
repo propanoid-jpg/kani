@@ -11,7 +11,8 @@
 #define ERROR_INVALID_HANDLE 6u
 #define ERROR_NOT_ENOUGH_MEMORY 8u
 
-// Zero denotes a process handle. File duplicates share an open description.
+// A handle without a file or event ID denotes the current process.
+static unsigned handle_event[KANI_HANDLE_LIMIT];
 static unsigned handle_file[KANI_HANDLE_LIMIT];
 static void retain_open(unsigned id);
 static void release_open(unsigned id);
@@ -102,7 +103,10 @@ int __kani_win32_DuplicateHandle(void *from, void *source, void *to, void **out,
                       "unsupported protected DUPLICATE_CLOSE_SOURCE");
     int failed = __VERIFIER_nondet___CPROVER_bool();
     // Retain before releasing so a transfer cannot complete pending deletion.
-    if (!failed) *out = issue_handle(source == self ? 0 : handle_file[i], inherit);
+    if (!failed) {
+        *out = issue_handle(source == self ? 0 : handle_file[i], inherit);
+        if (source != self) handle_event[handle_count - 1] = handle_event[i];
+    }
     if (consume) release_handle(i);
     return failed ? fail_handle(ERROR_NOT_ENOUGH_MEMORY) : succeed_handle();
 }

@@ -16,6 +16,7 @@ __CPROVER_bool __VERIFIER_nondet___CPROVER_bool(void);
 #include "windows_io.c"
 #include "windows_tls.c"
 #include "windows_locks.c"
+#include "windows_wait.c"
 
 // Use CBMC's library implementations for both Rust floating point widths.
 // Force model selection before removing the packaging entry point.
