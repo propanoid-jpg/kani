@@ -11,6 +11,8 @@ set -e
 set -u
 
 KANI_DIR=$(git rev-parse --show-toplevel)
+KANI_HOME="${KANI_TEST_BUNDLE:-$KANI_DIR/target/kani}"
+KANI_HOME="${KANI_HOME//\\//}"
 TMP_DIR="tmp_dir"
 
 rm -rf ${TMP_DIR}
@@ -49,14 +51,18 @@ RUST_FLAGS=(
     "-Cllvm-args=--backend=cprover"
     "-Cllvm-args=--ignore-global-asm"
     "-Cllvm-args=--reachability=pub_fns"
-    "-L${KANI_DIR}/target/kani/no_core/lib"
+    "-L${KANI_HOME}/no_core/lib"
     "--extern=kani_core"
     "--cfg=kani"
     "-Zcrate-attr=feature(register_tool)"
     "-Zcrate-attr=register_tool(kanitool)"
 )
 export RUSTFLAGS="${RUST_FLAGS[@]}"
-export RUSTC="$KANI_DIR/target/kani/bin/kani-compiler"
+export RUSTC="$KANI_HOME/bin/kani-compiler"
+if [[ -f "$RUSTC.exe" ]]; then
+    export RUSTC="$RUSTC.exe"
+    export __CARGO_TESTS_ONLY_SRC_ROOT="$(cygpath -m "$__CARGO_TESTS_ONLY_SRC_ROOT")"
+fi
 export KANI_LOGS=kani_compiler::kani_middle=debug
 TARGET=$(rustc -vV | awk '/^host/ { print $2 }')
 
