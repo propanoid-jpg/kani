@@ -36,7 +36,8 @@ mkdir "${OUTDIR}"
 # std_codegen/codegen_std.sh. KANI_HOME is what `kani` itself passes as
 # --sysroot: LibConfig::new() uses the parent of the lib/ folder.
 KANI_DIR=$(git rev-parse --show-toplevel)
-KANI_HOME="${KANI_DIR}/target/kani"
+KANI_HOME="${KANI_TEST_BUNDLE:-$KANI_DIR/target/kani}"
+KANI_HOME="${KANI_HOME//\\//}"
 KANI_COMPILER="${KANI_HOME}/bin/kani-compiler"
 KANI_LIB="${KANI_HOME}/lib"
 
@@ -76,15 +77,18 @@ check_metadata() {
         echo "ERROR: ${label}: expected exactly one metadata file, got: ${metas[*]}"
         exit 1
     }
-    local count
-    count=$(jq '.proof_harnesses | length' "${metas[0]}")
-    echo "[TEST] ${label} proof_harnesses: ${count}"
-    if ! jq -e '(.proof_harnesses | length) > 0 and all(.proof_harnesses[]; .mangled_name | startswith("_R"))' \
-        "${metas[0]}" > /dev/null; then
-        echo "ERROR: ${label}: missing or non-v0 mangled harness names:"
-        jq -r '.proof_harnesses[].mangled_name' "${metas[0]}"
-        exit 1
-    fi
+    local interpreter=python3
+    if [[ -n "${KANI_TEST_BUNDLE:-}" ]]; then interpreter=python; fi
+    "$interpreter" - "${metas[0]}" "$label" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as metadata:
+    harnesses = json.load(metadata)["proof_harnesses"]
+print(f"[TEST] {sys.argv[2]} proof_harnesses: {len(harnesses)}")
+if not harnesses or not all(h["mangled_name"].startswith("_R") for h in harnesses):
+    sys.exit(f"Missing or non-v0 harness names: {harnesses}")
+PY
     echo "[TEST] ${label} mangled names are v0"
 }
 
