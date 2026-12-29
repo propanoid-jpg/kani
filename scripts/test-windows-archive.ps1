@@ -54,6 +54,15 @@ foreach ($case in 'abi','heap') {
     Copy-Item "$repo\tests\windows\$case.rs" .
     Test-Invocation kani @("$case.rs",'--output-format','terse') 0 'Complete - [12] successfully verified harnesses, 0 failures'
 }
+# Fail any attempt to preprocess a missing math model at proof time.
+Copy-Item "$repo\tests\windows\math.rs" .
+$savedCl = $env:CL
+try {
+    $env:CL = '/FIkani_missing_model_guard.h'
+    Test-Invocation kani @('math.rs','-Zunstable-options','--harness-timeout','60s') 0 'Solving with CaDiCaL 3\.0\.0[\s\S]*VERIFICATION:- SUCCESSFUL'
+} finally {
+    $env:CL = $savedCl
+}
 Copy-Item "$repo\tests\coverage\assert_eq\test.rs" ./coverage.rs
 Test-Invocation kani @('coverage.rs','--coverage','-Zsource-coverage') 0 'VERIFICATION:- SUCCESSFUL'
 $map = Get-ChildItem -Recurse -Filter '*_kanimap.json' | Select-Object -First 1
@@ -68,6 +77,13 @@ fn counterexample() {
     assert!(x != 42);
 }
 "@ | Set-Content proof.rs -Encoding ascii
+Test-Invocation kissat @('--version') 0 '^4\.0\.1'
+foreach ($solver in 'minisat','cadical','kissat') {
+    $name = @{ minisat='MiniSAT'; cadical='CaDiCaL'; kissat='External SAT solver' }[$solver]
+    $prefix = "Solving with $name[\s\S]*"
+    Test-Invocation kani @('heap.rs','--harness','heap_round_trip','--solver',$solver) 0 ($prefix + 'VERIFICATION:- SUCCESSFUL')
+    Test-Invocation kani @('proof.rs','--solver',$solver) 1 ($prefix + 'assertion failed: x != 42')
+}
 $before = Get-Content proof.rs -Raw
 Test-Invocation kani @('proof.rs','-Zconcrete-playback','--concrete-playback','inplace') 1 'assertion failed: x != 42'
 $after = Get-Content proof.rs -Raw
