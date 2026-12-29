@@ -9,6 +9,9 @@ $dir = New-Item -ItemType Directory "$repo/target/windows-results/negative-$([gu
 Copy-Item "$repo/tests/windows-negative/misuse.rs" $dir
 $freed = 'dereference failure: deallocated dynamic object'
 $expected = @{
+    stale_file_write = '"write through closed file was rejected"'
+    incompatible_delete = '"exclusive file blocked deletion"'
+    oversized_file = 'Win32 file byte model bound exceeded'
     double_free = 'Win32 expected a live heap block at its base address'
     wrong_heap = 'Win32 heap block belongs to another heap'
     destroyed_heap = 'Win32 expected a live private heap'

@@ -7,6 +7,23 @@ use std::ptr::null_mut;
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
+    fn CreateFileW(
+        path: *const u16,
+        access: u32,
+        share: u32,
+        security: RawHandle,
+        mode: u32,
+        flags: u32,
+        template: RawHandle,
+    ) -> RawHandle;
+    fn WriteFile(
+        file: RawHandle,
+        data: *const u8,
+        bytes: u32,
+        done: *mut u32,
+        overlap: RawHandle,
+    ) -> i32;
+    fn DeleteFileW(path: *const u16) -> i32;
     fn GetProcessHeap() -> RawHandle;
     fn HeapCreate(flags: u32, initial: usize, maximum: usize) -> *mut std::ffi::c_void;
     fn HeapDestroy(heap: *mut std::ffi::c_void) -> i32;
@@ -127,4 +144,36 @@ fn stale_handle() {
     let mut flags = 0;
     let valid = unsafe { GetHandleInformation(closed(), &mut flags) };
     assert!(valid != 0, "stale handle was rejected");
+}
+
+const PATH: &[u16] = &[120, 0];
+
+fn create_exclusive() -> RawHandle {
+    let file = unsafe { CreateFileW(PATH.as_ptr(), 0x4000_0000, 0, null_mut(), 1, 0, null_mut()) };
+    assert_ne!(file, usize::MAX as RawHandle);
+    file
+}
+
+#[kani::proof]
+fn stale_file_write() {
+    unsafe {
+        let file = create_exclusive();
+        CloseHandle(file);
+        let mut n = 0;
+        let ok = WriteFile(file, [1u8].as_ptr(), 1, &mut n, null_mut());
+        assert!(ok != 0, "write through closed file was rejected");
+    }
+}
+
+#[kani::proof]
+fn incompatible_delete() {
+    let _file = create_exclusive();
+    let ok = unsafe { DeleteFileW(PATH.as_ptr()) };
+    assert!(ok != 0, "exclusive file blocked deletion");
+}
+
+#[kani::proof]
+fn oversized_file() {
+    let mut n = 0;
+    unsafe { WriteFile(create_exclusive(), [0u8; 65].as_ptr(), 65, &mut n, null_mut()) };
 }
