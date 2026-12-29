@@ -297,13 +297,13 @@ macro_rules! generate_models {
 
             /// Compute a wrapper layout one level at a time. Only the metadata is read.
             #[kanitool::fn_marker = "SizeOfDynWrapperModel"]
-            pub(crate) fn size_of_dyn_wrapper<T: ?Sized, U: ?Sized>(
+            pub(crate) fn size_of_dyn_wrapper<T: ?Sized, U>(
                 ptr: *const T,
                 offset: usize,
                 head_align: usize,
             ) -> Option<usize>
             where
-                U: Pointee<Metadata = <T as Pointee>::Metadata>,
+                U: ?Sized + Pointee<Metadata = <T as Pointee>::Metadata>,
             {
                 let tail = ptr::from_raw_parts::<U>(ptr.cast::<()>(), ptr::metadata(ptr));
                 let align = crate::kani::mem::checked_align_of_raw(tail)?;

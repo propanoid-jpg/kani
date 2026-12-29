@@ -557,11 +557,8 @@ fn make_test(config: &Config, testpaths: &TestPaths, inputs: &Stamp) -> test::Te
 
     // Exec tests use a directory as their identity. Opening that directory as a
     // file fails on Windows, and it contains no Rust header to parse.
-    let source = if config.mode == Mode::Exec {
-        test_path.join("config.yml")
-    } else {
-        test_path.clone()
-    };
+    let source =
+        if config.mode == Mode::Exec { test_path.join("config.yml") } else { test_path.clone() };
     let src_file = std::fs::File::open(source).expect("open test file to parse ignores");
     let test_name = crate::make_test_name(config, testpaths);
     let mut desc = make_test_description(config, test_name, &test_path, src_file);
