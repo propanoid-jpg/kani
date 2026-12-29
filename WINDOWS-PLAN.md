@@ -51,7 +51,7 @@ The first local runs identified these groups for follow-up:
 
 ### Preview 1 follow-up
 
-Local runs and targeted retries across revisions leave 12 cases for review.
+Preview 1 left 12 cases for review. See the Preview 3 results below.
 Keep all of them enabled. This list is separate from the single-revision
 hosted report in the Windows MSVC regression artifacts.
 
@@ -120,8 +120,7 @@ The archive smoke run checks reachability of allocation and duplication
 failures. Ten negative controls require specific counterexamples, including
 a freed block, a destroyed heap, wrong owner, stale handle and double close.
 In-place size changes, numeric handle reuse, access control and cross-process
-duplication are not modeled. Stage 5 adds file handles. Synchronization
-remains in stage 6.
+duplication are not modeled. Stage 5 adds file handles. Stage 6 adds synchronization.
 
 ## 5. Filesystem and UTF-16 (P1)
 
@@ -132,18 +131,28 @@ relative and prefixed UTF-16 names and unpaired OsString surrogates.
 Three additional counterexamples check writes after close, denied deletion
 and file capacity. Directory state and asynchronous I/O remain out of scope.
 
-## 6. Synchronization and TLS (P1)
+## 6. Synchronization and TLS (P1, Preview 3)
 
-Define the supported execution model before adding SRW locks, critical sections,
-wait operations and thread-local state. Report unsupported concurrency explicitly.
+The single-thread model covers SRW locks, critical sections, TLS, unnamed
+events and address waits. See [the limits](WINDOWS.md#synchronization-and-tls).
+Windows tests include Rust RwLock and TLS. Five additional negative controls
+bring the total to 18. The pthread fixture now checks the diagnostic for an
+unsupported import on Windows. Concurrent execution remains unsupported.
 
-## 7. Remaining platform assumptions (P1)
+## 7. Remaining platform assumptions (P1, Preview 3)
 
-Replace Unix-only process, path, timing and fixture dependencies. Exercise
-multi-crate Cargo builds, native build scripts, diagnostics and editor reports.
-Keep Git Bash a test dependency only while shell fixtures require it.
+The sysconf and posix_memalign fixtures now exercise native alternatives on
+MSVC. Windows runs the original slice_split bounds with Kissat (196 seconds
+in a targeted run). The archive test checks a Cargo workspace, a build script
+and escaped SARIF source locations under a Unicode path. Git Bash remains
+a dependency for shell fixtures. Both backend builds passed with warnings
+denied. These targeted checks are separate from a hosted full regression.
 
-## 8. Additional targets (P2)
+## 8. Additional targets (P2, Preview 3)
 
-Validate ARM64 ABI and toolchain availability independently. Evaluate LLBC
-and other optional backends with dedicated tests before claiming support.
+The private toolchain generated ARM64 COFF and checked Rust ABI layouts.
+ARM64 MSVC tools were absent locally. Keep the native package x64-only
+until the compiler, models and solver bundle can run on ARM64 hardware.
+The experimental LLBC build passed 28 standalone translation cases and one
+Cargo case locally. Its suites require successful translation. External
+proof engines are outside the scope of this check.
