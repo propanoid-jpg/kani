@@ -69,7 +69,7 @@ Test-Invocation kani @('handles.rs','--harness','duplicate_and_drop') 0 '2 of 2 
 Test-Invocation kani @('handles.rs','--harness','close_source_on_failure_too') 0 '1 of 1 cover properties satisfied'
 Test-Invocation kani @('last_error.rs','--output-format','terse') 0 'Complete - 1 successfully verified harnesses'
 Copy-Item "$repo\tests\kani\Slice\pathbuf.rs" .
-Test-Invocation kani @('pathbuf.rs','--unwind','3','--output-format','terse') 0 'Complete - 1 successfully verified harnesses'
+Test-Invocation kani @('pathbuf.rs','--output-format','terse') 0 'Complete - 1 successfully verified harnesses'
 Copy-Item "$repo\tests\windows\files.rs" .
 Test-Invocation kani @('files.rs','--harness','duplicated_cursor') 0 '1 of 1 cover properties satisfied'
 # Fail any attempt to preprocess a missing math model at proof time.
