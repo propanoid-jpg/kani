@@ -9,6 +9,11 @@ $dir = New-Item -ItemType Directory "$repo/target/windows-results/negative-$([gu
 Copy-Item "$repo/tests/windows-negative/misuse.rs" $dir
 $freed = 'dereference failure: deallocated dynamic object'
 $expected = @{
+    recursive_srw = 'exclusive SRW acquisition would block'
+    wrong_release = 'SRW lock is not shared'
+    delete_busy_section = 'cannot delete a held critical section'
+    stale_tls_key = 'Win32 expected a live TLS key'
+    wait_on_self = 'infinite wait requires another thread'
     stale_file_write = '"write through closed file was rejected"'
     incompatible_delete = '"exclusive file blocked deletion"'
     oversized_file = 'Win32 file byte model bound exceeded'

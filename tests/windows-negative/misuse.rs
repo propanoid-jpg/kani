@@ -24,6 +24,15 @@ unsafe extern "system" {
         overlap: RawHandle,
     ) -> i32;
     fn DeleteFileW(path: *const u16) -> i32;
+    fn AcquireSRWLockExclusive(lock: *mut usize);
+    fn ReleaseSRWLockShared(lock: *mut usize);
+    fn InitializeCriticalSection(cs: *mut [usize; 5]);
+    fn EnterCriticalSection(cs: *mut [usize; 5]);
+    fn DeleteCriticalSection(cs: *mut [usize; 5]);
+    fn TlsAlloc() -> u32;
+    fn TlsFree(key: u32) -> i32;
+    fn TlsGetValue(key: u32) -> RawHandle;
+    fn WaitForSingleObject(h: RawHandle, timeout: u32) -> u32;
     fn GetProcessHeap() -> RawHandle;
     fn HeapCreate(flags: u32, initial: usize, maximum: usize) -> *mut std::ffi::c_void;
     fn HeapDestroy(heap: *mut std::ffi::c_void) -> i32;
@@ -176,4 +185,47 @@ fn incompatible_delete() {
 fn oversized_file() {
     let mut n = 0;
     unsafe { WriteFile(create_exclusive(), [0u8; 65].as_ptr(), 65, &mut n, null_mut()) };
+}
+
+#[kani::proof]
+fn recursive_srw() {
+    let mut lock = 0;
+    unsafe {
+        AcquireSRWLockExclusive(&mut lock);
+        AcquireSRWLockExclusive(&mut lock);
+    }
+}
+
+#[kani::proof]
+fn wrong_release() {
+    let mut lock = 0;
+    unsafe {
+        AcquireSRWLockExclusive(&mut lock);
+        ReleaseSRWLockShared(&mut lock);
+    }
+}
+
+#[kani::proof]
+fn delete_busy_section() {
+    let mut cs = [0; 5];
+    unsafe {
+        InitializeCriticalSection(&mut cs);
+        EnterCriticalSection(&mut cs);
+        DeleteCriticalSection(&mut cs);
+    }
+}
+
+#[kani::proof]
+fn stale_tls_key() {
+    unsafe {
+        let key = TlsAlloc();
+        kani::assume(key != u32::MAX);
+        TlsFree(key);
+        TlsGetValue(key);
+    }
+}
+
+#[kani::proof]
+fn wait_on_self() {
+    unsafe { WaitForSingleObject(GetCurrentProcess(), u32::MAX) };
 }

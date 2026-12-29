@@ -72,6 +72,12 @@ Copy-Item "$repo\tests\kani\Slice\pathbuf.rs" .
 Test-Invocation kani @('pathbuf.rs','--output-format','terse') 0 'Complete - 1 successfully verified harnesses'
 Copy-Item "$repo\tests\windows\files.rs" .
 Test-Invocation kani @('files.rs','--harness','duplicated_cursor') 0 '1 of 1 cover properties satisfied'
+foreach ($case in 'events','tls','locks') {
+    Copy-Item "$repo\tests\windows\$case.rs" .
+}
+Test-Invocation kani @('events.rs','--harness','event_transitions') 0 '2 of 2 cover properties satisfied'
+Test-Invocation kani @('tls.rs') 0 '2 of 2 cover properties satisfied'
+Test-Invocation kani @('locks.rs','--output-format','terse') 0 'Complete - 3 successfully verified harnesses'
 # Fail any attempt to preprocess a missing math model at proof time.
 Copy-Item "$repo\tests\windows\math.rs" .
 $savedCl = $env:CL
