@@ -359,8 +359,11 @@ impl TestCx<'_> {
         let proc_res = self.compose_and_run(cargo);
         self.verify_output(&proc_res, &self.testpaths.file);
 
-        // TODO: We should probably be checking the exit status somehow
-        // See https://github.com/model-checking/kani/issues/1895
+        // Some Cargo fixtures intentionally fail. Opt in for translation-only
+        // suites, where matching partial output is insufficient.
+        if self.config.require_success && !proc_res.status.success() {
+            self.fatal_proc_rec("test failed: cargo kani exited unsuccessfully", &proc_res);
+        }
     }
 
     /// Common method used to run Kani on a single file test.

@@ -153,7 +153,7 @@ pub struct Config {
     /// relevant expectations.
     pub fix_expected: bool,
 
-    /// Whether an `expected` test also requires Kani to exit successfully. By default only the
+    /// Whether an `expected` or Cargo test also requires Kani to exit successfully. By default only the
     /// output is checked, since many `expected` tests pin the output of a failing verification.
     pub require_success: bool,
 
