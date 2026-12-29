@@ -29,6 +29,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Cache native CBMC tools independently of Rust
+        uses: actions/cache@v4
+        with:
+          path: target/cbmc-msvc
+          key: cbmc-windows-2022-x64-${{ hashFiles('scripts/build-windows-cbmc.ps1', 'scripts/windows-cbmc/**') }}
       - name: Build pinned verifier and Windows tools
         id: build
         run: ./scripts/build-windows.ps1
