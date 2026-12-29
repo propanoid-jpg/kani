@@ -70,6 +70,8 @@ impl GotocCtx<'_, '_> {
             "GetLastError" => (&[], Dword),
             "SetLastError" => (&[Dword], Void),
             "GetProcessHeap" | "GetCurrentProcess" => (&[], Pointer),
+            "HeapCreate" => (&[Dword, Size, Size], Pointer),
+            "HeapDestroy" => (&[Pointer], Bool),
             "HeapAlloc" => (&[Pointer, Dword, Size], Pointer),
             "HeapReAlloc" => (&[Pointer, Dword, Pointer, Size], Pointer),
             "HeapFree" => (&[Pointer, Dword, Pointer], Bool),

@@ -7,6 +7,8 @@ use std::ffi::c_void;
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetProcessHeap() -> *mut c_void;
+    fn HeapCreate(flags: u32, initial: usize, maximum: usize) -> *mut std::ffi::c_void;
+    fn HeapDestroy(heap: *mut std::ffi::c_void) -> i32;
     fn HeapAlloc(heap: *mut c_void, flags: u32, size: usize) -> *mut c_void;
     fn HeapReAlloc(heap: *mut c_void, flags: u32, ptr: *mut c_void, size: usize) -> *mut c_void;
     fn HeapFree(heap: *mut c_void, flags: u32, ptr: *mut c_void) -> i32;
@@ -44,6 +46,26 @@ fn resize_process_block() {
             assert_eq!(*next.cast::<u8>(), value);
             assert_eq!(*next.cast::<u8>().add(3), 0);
             assert_ne!(HeapFree(heap, 0, next), 0);
+        }
+    }
+}
+
+#[kani::proof]
+fn private_heap_lifetime() {
+    unsafe {
+        let heap = HeapCreate(0, 0, 0);
+        if heap.is_null() {
+            assert_ne!(GetLastError(), 0);
+            return;
+        }
+        assert_ne!(heap, GetProcessHeap());
+        let private = HeapAlloc(heap, 8, 2);
+        let process = HeapAlloc(GetProcessHeap(), 8, 2);
+        kani::cover!(!private.is_null() && !process.is_null(), "both heaps allocated");
+        assert_ne!(HeapDestroy(heap), 0);
+        if !process.is_null() {
+            assert_eq!(*process.cast::<u8>(), 0);
+            assert_ne!(HeapFree(GetProcessHeap(), 0, process), 0);
         }
     }
 }
