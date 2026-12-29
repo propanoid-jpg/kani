@@ -172,7 +172,7 @@ impl SarifLog {
                             },
                             locations: vec![Location {
                                 physical_location: PhysicalLocation {
-                                    artifact_location: ArtifactLocation { uri: file },
+                                    artifact_location: ArtifactLocation { uri: artifact_uri(file) },
                                     region: Region { start_line: line, start_column: column },
                                 },
                             }],
@@ -231,7 +231,7 @@ fn harness_level_result(harness: &HarnessMetadata, rule_id: &str, text: &str) ->
         locations: vec![Location {
             physical_location: PhysicalLocation {
                 artifact_location: ArtifactLocation {
-                    uri: relativize_path(&harness.original_file),
+                    uri: artifact_uri(relativize_path(&harness.original_file)),
                 },
                 region: Region {
                     start_line: harness.original_start_line as u32,
@@ -282,8 +282,38 @@ fn location_from_source_location(loc: &SourceLocation) -> Option<(String, u32, O
     Some((relativize_path(file), line, column))
 }
 
+// JSON exports contain paths, whereas SARIF artifact locations are URI references.
+fn artifact_uri(path: String) -> String {
+    #[cfg(not(windows))]
+    return path;
+    #[cfg(windows)]
+    {
+        use std::fmt::Write;
+        let mut uri = if path.starts_with("//") {
+            String::from("file:")
+        } else if Path::new(&path).is_absolute() {
+            String::from("file:///")
+        } else {
+            String::new()
+        };
+        for byte in path.bytes() {
+            if byte.is_ascii_alphanumeric() || b"-._~/:".contains(&byte) {
+                uri.push(char::from(byte));
+            } else {
+                write!(uri, "%{byte:02X}").unwrap();
+            }
+        }
+        uri
+    }
+}
+
 pub(crate) fn relativize_path(file: &str) -> String {
-    let file_path = PathBuf::from(file);
+    #[cfg(windows)]
+    let file = file
+        .strip_prefix(r"\\?\UNC\")
+        .map(|rest| format!(r"\\{rest}"))
+        .unwrap_or_else(|| file.strip_prefix(r"\\?\").unwrap_or(file).to_owned());
+    let file_path = PathBuf::from(&file);
     let Ok(cur_dir) = env::current_dir() else { return file.to_string() };
 
     let relative = diff_paths(file_path, cur_dir)
@@ -353,6 +383,18 @@ mod tests {
             warnings: Vec::new(),
             warnings_truncated: 0,
         }
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn windows_artifact_uris() {
+        assert_eq!(artifact_uri("src/a #%.rs".into()), "src/a%20%23%25.rs");
+        assert_eq!(artifact_uri("D:/proof.rs".into()), "file:///D:/proof.rs");
+        assert_eq!(artifact_uri("//server/share/lib.rs".into()), "file://server/share/lib.rs");
+        assert_eq!(artifact_uri("\u{416}.rs".into()), "%D0%96.rs");
+        let path = env::current_dir().unwrap().join("src").join("a #%.rs");
+        let extended = format!(r"\\?\{}", path.display());
+        assert_eq!(relativize_path(&extended), "src/a #%.rs");
     }
 
     #[test]
