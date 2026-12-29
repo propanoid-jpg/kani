@@ -1,0 +1,119 @@
+--- a/src/main.c
++++ b/src/main.c
+@@ -42 +41,0 @@
+-#include <strings.h>
+--- a/src/handle.c
++++ b/src/handle.c
+@@ -52,35 +51,0 @@
+-
+-static volatile bool caught_alarm;
+-static volatile bool alarm_handler_set;
+-static void (*volatile SIGALRM_handler) (int);
+-static void (*volatile handle_alarm) (void);
+-
+-static void catch_alarm (int sig) {
+-  assert (sig == SIGALRM);
+-  if (caught_alarm)
+-    return;
+-  caught_alarm = true;
+-  static void (*volatile handler) (void);
+-  handler = handle_alarm;
+-  if (!alarm_handler_set)
+-    raise (sig);
+-  assert (handler);
+-  handler ();
+-}
+-
+-void kissat_init_alarm (void (*handler) (void)) {
+-  assert (handler);
+-  assert (!caught_alarm);
+-  handle_alarm = handler;
+-  alarm_handler_set = true;
+-  assert (!SIGALRM_handler);
+-  SIGALRM_handler = signal (SIGALRM, catch_alarm);
+-}
+-
+-void kissat_reset_alarm (void) {
+-  assert (alarm_handler_set);
+-  assert (handle_alarm);
+-  alarm_handler_set = false;
+-  handle_alarm = 0;
+-  (void) signal (SIGALRM, SIGALRM_handler);
+-}
+--- a/src/handle.h
++++ b/src/handle.h
+@@ -12 +12 @@
+-#ifdef __MINGW32__
++#ifdef _WIN32
+@@ -34 +34 @@
+-#ifndef __MINGW32__
++#ifndef _WIN32
+--- a/src/watch.h
++++ b/src/watch.h
+@@ -20 +20 @@
+-  bool binary : 1;
++  unsigned binary : 1;
+@@ -24 +24 @@
+-  bool binary : 1;
++  unsigned binary : 1;
+@@ -30 +30 @@
+-  bool binary : 1;
++  unsigned binary : 1;
+@@ -34 +34 @@
+-  bool binary : 1;
++  unsigned binary : 1;
+@@ -44,0 +45,2 @@
++
++_Static_assert(sizeof(watch) == sizeof(unsigned), "watch must fit in one word");
+--- a/src/clause.h
++++ b/src/clause.h
+@@ -22,8 +22,8 @@
+-  bool garbage : 1;
+-  bool quotient : 1;
+-  bool reason : 1;
+-  bool redundant : 1;
+-  bool shrunken : 1;
+-  bool subsume : 1;
+-  bool swept : 1;
+-  bool vivify : 1;
++  unsigned garbage : 1;
++  unsigned quotient : 1;
++  unsigned reason : 1;
++  unsigned redundant : 1;
++  unsigned shrunken : 1;
++  unsigned subsume : 1;
++  unsigned swept : 1;
++  unsigned vivify : 1;
+--- a/src/kitten.c
++++ b/src/kitten.c
+@@ -160 +160 @@
+-  bool binary : 1;
++  unsigned binary : 1;
+--- a/src/walk.c
++++ b/src/walk.c
+@@ -24 +24 @@
+-  bool binary : 1;
++  unsigned binary : 1;
+--- a/src/extend.h
++++ b/src/extend.h
+@@ -11 +11 @@
+-  bool blocking : 1;
++  unsigned blocking : 1;
+--- a/src/congruence.c
++++ b/src/congruence.c
+@@ -40,4 +40,4 @@
+-  bool garbage : 1;
+-  bool indexed : 1;
+-  bool marked : 1;
+-  bool shrunken : 1;
++  unsigned garbage : 1;
++  unsigned indexed : 1;
++  unsigned marked : 1;
++  unsigned shrunken : 1;
+--- a/src/rank.h
++++ b/src/rank.h
+@@ -32,2 +32,2 @@
+-    const size_t LENGTH_RADIX = 8; \
+-    const size_t WIDTH_RADIX = (1 << LENGTH_RADIX); \
++    enum { LENGTH_RADIX = 8 }; \
++    enum { WIDTH_RADIX = 1 << LENGTH_RADIX }; \
