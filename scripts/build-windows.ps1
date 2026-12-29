@@ -85,7 +85,8 @@ Confirm-ExitCode
 Confirm-ExitCode
 $models = & "$out/bin/goto-instrument.exe" --show-goto-functions "$out/library/kani/kani_lib.obj"
 Confirm-ExitCode
-foreach ($name in 'malloc','free','calloc','memcmp','memcpy','memmove','memset') {
+foreach ($name in 'malloc','free','calloc','memcmp','memcpy','memmove','memset',
+                    'ceil','ceilf','floor','floorf','round','roundf','trunc','truncf','sqrt','sqrtf','fabs','fabsf') {
     if (!($models -match "^$name ")) { throw "Missing model for $name" }
 }
 

@@ -6,9 +6,34 @@ int memcmp(const void *, const void *, size_t);
 void *memmove(void *, const void *, size_t);
 void *memset(void *, int, size_t);
 
+// Use CBMC's library implementations for both Rust floating point widths.
+// Force model selection before removing the packaging entry point.
+#define DECLARE_MATH(name) \
+    double name(double);   \
+    float name##f(float)
+DECLARE_MATH(ceil);
+DECLARE_MATH(floor);
+DECLARE_MATH(round);
+DECLARE_MATH(trunc);
+DECLARE_MATH(sqrt);
+DECLARE_MATH(fabs);
+
+static void link_math_models(double x) {
+#define LINK_MATH(name) \
+    (void)name(x);       \
+    (void)name##f((float)x)
+    LINK_MATH(ceil);
+    LINK_MATH(floor);
+    LINK_MATH(round);
+    LINK_MATH(trunc);
+    LINK_MATH(sqrt);
+    LINK_MATH(fabs);
+}
+
 // Force CBMC to load memory models at package time while cl.exe is available.
 // The driver replaces this entry point with each proof harness before verification.
 void kani_windows_link_models(void) {
+    link_math_models(1.0);
     void *a = malloc(1);
     void *b = calloc(1, 1);
     if (a && b) {
