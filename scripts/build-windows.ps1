@@ -42,6 +42,8 @@ Confirm-ExitCode
 # Keep the native build environment and its compiler flags out of Cargo.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot/build-windows-cbmc.ps1"
 Confirm-ExitCode
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot/build-windows-kissat.ps1"
+Confirm-ExitCode
 $cbmc = "$PWD\target\cbmc-msvc"
 
 $out = "$PWD\target\kani-windows"
@@ -55,6 +57,8 @@ foreach ($sub in 'bin','library/kani','toolchain/bin') {
 foreach ($name in 'cbmc','goto-instrument','goto-analyzer','goto-cl','goto-synthesizer') {
     Copy-Item "$cbmc/$name.exe" "$out/bin"
 }
+Copy-Item target/kissat-msvc/kissat.exe "$out/bin"
+Copy-Item target/kissat-msvc/LICENSE-Kissat $out
 # CBMC selects its command-line dialect by executable name.
 Copy-Item "$cbmc/goto-cl.exe" "$out/bin/goto-cc.exe"
 if ($env:VSCMD_ARG_TGT_ARCH -ne 'x64') {
@@ -66,7 +70,7 @@ if ($env:VSCMD_ARG_TGT_ARCH -ne 'x64') {
 # CBMC converts Windows arguments to UTF-8, but its narrow file APIs otherwise
 # resolve them in the system code page. Preserve the upstream execution level.
 $mt = (Get-Command mt.exe).Source
-foreach ($file in 'goto-cc','goto-cl','goto-instrument','goto-analyzer','goto-synthesizer','cbmc') {
+foreach ($file in 'kissat','goto-cc','goto-cl','goto-instrument','goto-analyzer','goto-synthesizer','cbmc') {
     $exe = "$out\bin\$file.exe"
     & $mt -nologo "-inputresource:$exe;#1" -out:target/cbmc-original.manifest
     Confirm-ExitCode
@@ -142,6 +146,7 @@ $rustc | Set-Content "$out/rustc-version" -Encoding ascii -NoNewline
     cbmc = '6.11.0'
     minisat = '2.2.1'
     cadical = '3.0.0'
+    kissat = '4.0.1'
     cvc5 = '1.5.0'
     z3 = '5.5.0'
 } | ConvertTo-Json | Set-Content "$out/build-info.json" -Encoding ascii
