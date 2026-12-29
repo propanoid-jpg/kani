@@ -97,6 +97,12 @@ foreach ($name in 'malloc','free','calloc','memcmp','memcpy','memmove','memset',
     if (!($models -match "^$name ")) { throw "Missing model for $name" }
 }
 
+foreach ($api in 'GetLastError','SetLastError','GetProcessHeap','HeapCreate','HeapDestroy',
+                  'HeapAlloc','HeapReAlloc','HeapFree','HeapSize','GetCurrentProcess',
+                  'DuplicateHandle','CloseHandle','GetHandleInformation','SetHandleInformation') {
+    if (!($models -match "^__kani_win32_$api ")) { throw "Missing Win32 model for $api" }
+}
+
 Copy-Item "$sysroot/bin/kani-compiler.exe","target/$profile/kani-cov.exe" "$out/bin"
 foreach ($name in 'kani','cargo-kani') {
     Copy-Item "$sysroot/bin/kani-driver.exe" "$out/bin/$name.exe"

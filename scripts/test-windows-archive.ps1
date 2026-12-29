@@ -59,6 +59,15 @@ foreach ($case in 'abi','heap') {
     Copy-Item "$repo\tests\windows\$case.rs" .
     Test-Invocation kani @("$case.rs",'--output-format','terse') 0 'Complete - [12] successfully verified harnesses, 0 failures'
 }
+# Also require the failure branches to be reachable in the shipped models.
+foreach ($case in 'process_heap','handles','last_error') {
+    Copy-Item "$repo\tests\windows\$case.rs" .
+}
+Test-Invocation kani @('process_heap.rs','--harness','resize_process_block') 0 '3 of 3 cover properties satisfied'
+Test-Invocation kani @('process_heap.rs','--harness','private_heap_lifetime') 0 '1 of 1 cover properties satisfied'
+Test-Invocation kani @('handles.rs','--harness','duplicate_and_drop') 0 '2 of 2 cover properties satisfied'
+Test-Invocation kani @('handles.rs','--harness','close_source_on_failure_too') 0 '1 of 1 cover properties satisfied'
+Test-Invocation kani @('last_error.rs','--output-format','terse') 0 'Complete - 1 successfully verified harnesses'
 # Fail any attempt to preprocess a missing math model at proof time.
 Copy-Item "$repo\tests\windows\math.rs" .
 $savedCl = $env:CL
