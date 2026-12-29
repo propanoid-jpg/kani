@@ -76,6 +76,16 @@ impl GotocCtx<'_, '_> {
             "HeapReAlloc" => (&[Pointer, Dword, Pointer, Size], Pointer),
             "HeapFree" => (&[Pointer, Dword, Pointer], Bool),
             "HeapSize" => (&[Pointer, Dword, Pointer], Size),
+            "DeleteFileW" => (&[Pointer], Bool),
+            "GetFullPathNameW" => (&[Pointer, Dword, Pointer, Pointer], Dword),
+            "CreateFileW" => (&[Pointer, Dword, Dword, Pointer, Dword, Dword, Pointer], Pointer),
+            "ReadFile" | "WriteFile" => (&[Pointer, Pointer, Dword, Pointer, Pointer], Bool),
+            "SetFileInformationByHandle" => (&[Pointer, Bool, Pointer, Dword], Bool),
+            "NtReadFile" | "NtWriteFile" => (
+                &[Pointer, Pointer, Pointer, Pointer, Pointer, Pointer, Dword, Pointer, Pointer],
+                Bool,
+            ),
+            "RtlNtStatusToDosError" => (&[Bool], Dword),
             "CloseHandle" => (&[Pointer], Bool),
             "DuplicateHandle" => (&[Pointer, Pointer, Pointer, Pointer, Dword, Bool, Dword], Bool),
             "GetHandleInformation" => (&[Pointer, Pointer], Bool),
@@ -101,7 +111,23 @@ impl GotocCtx<'_, '_> {
             _ if ty.kind().is_unit() => Some(Void),
             _ => None,
         };
-        (sig.inputs().iter().map(|ty| classify(*ty)).eq(params.iter().copied().map(Some))
+        // std declares the optional NT completion routine as Option<fn>.
+        // The synchronous models below require its value to be null.
+        let matches_arg = |(idx, (ty, expected)): (usize, (&Ty, &Arg))| {
+            if idx == 2 && matches!(name.as_str(), "NtReadFile" | "NtWriteFile") {
+                use rustc_public::ty::GenericArgKind;
+                if let TyKind::RigidTy(RigidTy::Adt(def, args)) = ty.kind()
+                    && matches!(def.name().as_str(), "core::option::Option" | "std::option::Option")
+                    && let [GenericArgKind::Type(callback)] = &args.0[..]
+                    && matches!(callback.kind(), TyKind::RigidTy(RigidTy::FnPtr(..)))
+                {
+                    return true;
+                }
+            }
+            classify(*ty) == Some(*expected)
+        };
+        (sig.inputs().len() == params.len()
+            && sig.inputs().iter().zip(params).enumerate().all(matches_arg)
             && classify(sig.output()) == Some(result))
         .then(|| format!("__kani_win32_{name}"))
     }
