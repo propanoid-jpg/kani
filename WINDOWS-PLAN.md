@@ -83,10 +83,18 @@ and one needs debug cache instrumentation. All four passed together in
 the development build after the fixture changes. The 109-case development
 rerun at 9bd787e passed 108 cases. Windows denied access when invoking
 goto-instrument in build-cache-dirty once. This case passed in isolation
-and on the original optimized run. The cause remains undetermined.
+and on the original optimized run. A subsequent local run with four test
+workers and the af57dc5 debug bundle passed all 109 cases with no timeouts,
+including build-cache-dirty. The cause remains undetermined.
 
-The Preview 3 tag passed local release checks. GitHub Actions was disabled
-in the fork. A single clean hosted run and its results artifact remain open.
+The Preview 3 tag passed local release checks. On December 29, the fork's
+Actions permissions endpoint reported enabled, but GitHub rejected manual
+dispatch of the Windows workflow with HTTP 422 (Actions disabled). A single
+clean hosted run and its results artifact remain open.
+
+Local follow-up checks passed both workspace Clippy commands, rustfmt,
+Python formatting and the license headers of tracked regular files.
+Rust tests passed 405 cases with three ignored.
 
 ## 2. Release and installation (P0, preview)
 
@@ -101,7 +109,11 @@ coverage, list and autoharness with an isolated PATH. The temporary install
 uses spaces and Unicode and a proof path longer than 260 characters.
 See [installation and updates](WINDOWS.md) for side-by-side extraction.
 A hosted build machine includes MSVC. A separate stock Windows installation
-without Build Tools still needs validation.
+without Build Tools still needs validation. The Preview 3 archive passed
+the offline test, including the portable standalone and Cargo probes with
+two parallel harness workers and invalid CL and LINK inputs. This machine
+has Build Tools installed. Run scripts/test-windows-portable.ps1 on a
+stock Windows host to check for other dependencies.
 
 ## 3. CBMC and solver parity (P0, Preview 2)
 
