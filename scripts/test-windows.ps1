@@ -156,6 +156,10 @@ foreach ($entry in $matrix.GetEnumerator()) {
         Get-Content $err -Tail 5 -Encoding utf8
     }
 }
+if (!$Inventory -and !$Filter -and $matrix.Contains('windows')) {
+    & "$PSScriptRoot/test-windows-negative.ps1" -Bundle $bundle
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+}
 # Both upstream firecracker fixtures are explicitly marked ignore. Keep
 # that visible without treating it as either a proof or a runner failure.
 foreach ($result in $results) {
