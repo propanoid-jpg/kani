@@ -68,6 +68,26 @@ ran 17 of 18 successfully, with only live-configuration failing.
 Preview 1 passed 404 Rust tests with 3 ignored, both native Windows
 tests and the explicit Cargo manifest check locally.
 
+### Preview 3 regression review
+
+A clean Windows x64 checkout at c3d8b81 ran all 18 suites using the
+optimized bundle. Across suite entries, 2,029 passed, 725 were ignored,
+four failed and none timed out. The ignored count includes 685 entries
+from kani-fixme and both Linux Firecracker cases. Counts come from the
+final compiletest summaries. The original runner read a nested playback
+summary for script-based-pre. Commit 9bd787e fixes that reporting error.
+
+All four failures were in script-based-pre. Two fixtures assumed a Unix
+compiler location, one could not override the packaged rustfmt via PATH,
+and one needs debug cache instrumentation. All four passed together in
+the development build after the fixture changes. The 109-case development
+rerun at 9bd787e passed 108 cases. Windows denied access when invoking
+goto-instrument in build-cache-dirty once. This case passed in isolation
+and on the original optimized run. The cause remains undetermined.
+
+The Preview 3 tag passed local release checks. GitHub Actions was disabled
+in the fork. A single clean hosted run and its results artifact remain open.
+
 ## 2. Release and installation (P0, preview)
 
 Build an optimized ZIP with kani-cov, working rustfmt and version metadata.
