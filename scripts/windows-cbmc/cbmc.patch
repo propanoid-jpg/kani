@@ -37,3 +37,17 @@
 -    )
 +    set(GIT_INFO \"cbmc-6.11.0\")
      configure_file(\${CUR}/version.cpp.in version.cpp)
+--- a/src/goto-checker/solver_factory.cpp
++++ b/src/goto-checker/solver_factory.cpp
+@@ -164 +164 @@
+-/// Emit a warning for non-existent solver \p solver via \p message_handler.
++/// Never report a requested solver while actually running another one.
+@@ -169,5 +169,5 @@
+   messaget log(message_handler);
+-  log.warning() << "The specified solver, '" << solver
+-                << "', is not available. "
+-                << "The default solver will be used instead." << messaget::eom;
++  log.error() << "The specified solver, '" << solver
++              << "', is not available." << messaget::eom;
++  exit(CPROVER_EXIT_USAGE_ERROR);
+ }
