@@ -154,7 +154,8 @@ failure in tests/windows-negative against the exported JSON. Inspect
 target/windows-results/negative-* for the diagnostics. The full run reads the suite/mode pairs from the upstream
 regression script and adds windows. Bundles built with -Llbc also run
 llbc and llbc-cargo and require successful translation. Git for Windows and Python 3 are required
-for shell fixtures. The compiler defaults fixture also needs jq on PATH.
+for shell fixtures. Run the full suite with the default development build. The codegen cache
+fixture needs debug assertions to report hit rates.
 Set KANI_TEST_BASH to the full path of Git Bash if
 the Git installation is outside the standard layout.
 
