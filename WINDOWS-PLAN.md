@@ -49,7 +49,7 @@ The first local runs identified these groups for follow-up:
   timeout before diagnosing a verifier defect. The two upstream Firecracker
   examples are explicitly ignored.
 
-### Preview follow-up
+### Preview 1 follow-up
 
 Local runs and targeted retries across revisions leave 12 cases for review.
 Keep all of them enabled. This list is separate from the single-revision
@@ -83,11 +83,34 @@ See [installation and updates](WINDOWS.md) for side-by-side extraction.
 A hosted build machine includes MSVC. A separate stock Windows installation
 without Build Tools still needs validation.
 
-## 3. CBMC and solver parity (P0)
+## 3. CBMC and solver parity (P0, Preview 2)
 
-Reproduce the Windows CBMC build, evaluate CaDiCaL and Kissat, and benchmark
-contract conversion at 12 and 16 object bits. Keep solver reporting accurate.
-Reduce the need for an external C preprocessor without weakening checks.
+- Build CBMC 6.11.0 from pinned sources with MiniSAT 2.2.1 and CaDiCaL
+  3.0.0. Cache the native tools separately. Build Kissat 4.0.1 as an external
+  solver with SAFE and QUIET. Preserve default CaDiCaL selection across hosts.
+- Fail explicitly on unavailable SAT backends. Test both verdicts and the
+  reported solver for each supported SAT solver in the extracted ZIP.
+- Disable CaDiCaL congruence closure on MSVC after reproducing an incremental
+  gate table crash. The optimization is optional. Keep the math regression
+  as a check on repeated SAT calls.
+- Prelink twelve floating-point library models in addition to memory models.
+  Contracts, native builds and other models may still need MSVC and the SDK.
+- Reproduce the width comparison with the command below. The three cases
+  include an intentional assigns violation. A timeout is not a proof.
+
+      powershell.exe -NoProfile -File scripts/benchmark-windows-contracts.ps1 -Timeout 120
+
+One local Windows x64 run with CaDiCaL during a parallel build gave these
+wall-clock results. Times include Rust compilation and instrumentation.
+
+| Fixture | 12 bits | 16 bits |
+| --- | --- | --- |
+| check_increment | proved in 3.50 s | proved in 3.04 s |
+| check_increment_and_reset | counterexample in 1.88 s | counterexample in 2.37 s |
+| verify::check_modify_slice | proved in 16.86 s | timed out after 120 s in CBMC |
+
+Keep the Windows contract default at 12 bits. Increase the width for
+object exhaustion. Other proofs retain 16 bits.
 
 ## 4. Win32 memory, handles and errors (P0)
 

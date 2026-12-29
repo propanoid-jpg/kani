@@ -28,7 +28,8 @@ for the source revision and tool versions. To check a standalone proof, run
     kani .\proof.rs
 
 In a Cargo project run cargo-kani.exe directly. With Cargo on PATH, cargo kani
-also works. The package includes CBMC, cvc5 and Z3. The driver discovers an
+also works. The package includes CBMC, CaDiCaL, MiniSAT, Kissat, cvc5, Z3 and the
+app-local Visual C++ runtime. The driver discovers an
 installed x64 Visual C++ toolchain for C preprocessing. Function contracts,
 some math models, C FFI, and projects with native build steps can require
 Visual Studio C++ Build Tools and the Windows SDK.
@@ -36,7 +37,7 @@ Visual Studio C++ Build Tools and the Windows SDK.
 ## Build and test
 
 Start from the repository root with Git for Windows, rustup, the MSVC x64
-C++ build tools and the Windows SDK installed. Use a separate process for
+C++ build tools, CMake, Ninja, the x64 VC redistributable files and the Windows SDK installed. Use a separate process for
 each script so its environment changes stay local.
 
     powershell.exe -NoProfile -File scripts/build-windows.ps1
@@ -96,8 +97,25 @@ artifact for the detailed logs, including on failed runs.
 
 ## Solver and layout details
 
-The Windows CBMC 6.11.0 MSI falls back to MiniSAT when CaDiCaL is requested.
-This build selects MiniSAT directly by default. For Windows function contracts
+Preview 2 uses CaDiCaL 3.0.0 by default. Select a solver with
+`--solver cadical`, `--solver minisat` or `--solver kissat`. Kissat 4.0.1 runs
+as a separate process. The MSVC build of CaDiCaL disables congruence closure
+because incremental XOR gate rewriting could crash. Unsupported built-in
+SAT solvers fail explicitly. Preview 1 used an MSI that could silently
+substitute MiniSAT.
+
+The build scripts verify hashes before extracting source archives. Run
+scripts/build-windows-cbmc.ps1 separately to populate target/cbmc-msvc.
+The cache key covers the build script, patches and compiler compatibility
+headers. GitHub Actions caches these binaries within its ref scope. Changing
+Rust or Kani alone does not invalidate the native build recipe.
+
+Common f32 and f64 rounding, square root and absolute value models are
+linked at package time. The archive check forces cl.exe to reject fresh
+preprocessing during this proof. Contracts, C FFI and other C models can
+still need the SDK.
+
+For Windows function contracts
 the default object identifier width is 12 bits. The contract instrumentation
 uses tables indexed by object ID. At 16 bits the conversion of these tables
 can take minutes. If CBMC reports object exhaustion, increase the width, e.g.
@@ -114,10 +132,7 @@ verification does not require a Cargo metadata stub next to the input file.
 ## Known gaps
 
 The upstream Linux and macOS release installer does not install this preview.
-Kissat and CaDiCaL are not included. Use the default SAT solver for this
-preview. Requesting CaDiCaL can leave `resolved_solver` set to `cadical`
-in JSON while CBMC reports that it ran MiniSAT. The SIMD bitmask equivalence test uses the built-in
-solver on Windows. Two upstream POSIX tests require sysconf and posix_memalign
+Two upstream POSIX tests require sysconf and posix_memalign
 from a private libc crate absent on MSVC. The Slice/pathbuf test reaches the
 unsupported Windows DeleteFileW call. These tests remain enabled so failures
 are visible. Do not treat a timeout or an unsupported call as a proof.
