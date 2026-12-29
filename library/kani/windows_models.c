@@ -6,7 +6,10 @@ int memcmp(const void *, const void *, size_t);
 void *memmove(void *, const void *, size_t);
 void *memset(void *, int, size_t);
 
+__CPROVER_bool __VERIFIER_nondet___CPROVER_bool(void);
+
 #include "windows_api.c"
+#include "windows_heap.c"
 
 // Use CBMC's library implementations for both Rust floating point widths.
 // Force model selection before removing the packaging entry point.
