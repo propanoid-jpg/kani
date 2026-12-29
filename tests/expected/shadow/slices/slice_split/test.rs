@@ -12,6 +12,8 @@ const N: usize = 16;
 
 static mut SM: kani::shadow::ShadowMem<bool> = kani::shadow::ShadowMem::new(false);
 
+// The bundled external solver handles this 16-element proof on Windows.
+#[cfg_attr(windows, kani::solver(kissat))]
 #[kani::proof]
 #[kani::unwind(17)]
 fn check_reverse() {
