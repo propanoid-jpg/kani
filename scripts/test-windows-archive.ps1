@@ -117,6 +117,16 @@ foreach ($solver in 'minisat','cadical','kissat') {
     }
     Test-Invocation kani @('proof.rs','--solver',$solver) 1 ($prefix + 'assertion failed: x != 42')
 }
+# Exercise real SARIF locations, including URI escaping for editor navigation.
+$sourceDir = 'source #' + [char]0x0416
+New-Item -ItemType Directory $sourceDir | Out-Null
+Copy-Item proof.rs "$sourceDir/proof.rs"
+Test-Invocation kani @("$sourceDir/proof.rs",'--sarif','result.sarif') 1 'assertion failed: x != 42'
+$sarif = Get-Content result.sarif -Raw -Encoding utf8 | ConvertFrom-Json
+$locations = $sarif.runs[0].results.locations.physicalLocation
+if (!($locations | Where-Object {
+    $_.artifactLocation.uri -ceq 'source%20%23%D0%96/proof.rs' -and $_.region.startLine -eq 4
+})) { throw 'Expected an encoded, source-relative SARIF location' }
 $before = Get-Content proof.rs -Raw
 Test-Invocation kani @('proof.rs','-Zconcrete-playback','--concrete-playback','inplace') 1 'assertion failed: x != 42'
 $after = Get-Content proof.rs -Raw
@@ -131,9 +141,25 @@ name = "zip_check"
 version = "0.1.0"
 edition = "2024"
 "@ | Set-Content Cargo.toml -Encoding ascii
-'fn main() {}' | Set-Content build.rs -Encoding ascii
 @"
-pub fn bounded(x: u8) -> u16 { u16::from(x) + 1 }
+[workspace]
+members = ["helper"]
+
+[dependencies]
+helper = { path = "helper" }
+"@ | Add-Content Cargo.toml -Encoding ascii
+New-Item -ItemType Directory helper/src | Out-Null
+@"
+[package]
+name = "helper"
+version = "0.1.0"
+edition = "2024"
+"@ | Set-Content helper/Cargo.toml -Encoding ascii
+'pub fn widen(x: u8) -> u16 { u16::from(x) }' | Set-Content helper/src/lib.rs -Encoding ascii
+'fn main() { println!("cargo:rustc-env=KANI_BUILD_PROBE=ok"); }' | Set-Content build.rs -Encoding ascii
+@"
+const _: &str = env!("KANI_BUILD_PROBE");
+pub fn bounded(x: u8) -> u16 { helper::widen(x) + 1 }
 #[cfg(kani)]
 #[kani::proof]
 fn check_bounds() { assert!(bounded(kani::any()) <= 256); }
