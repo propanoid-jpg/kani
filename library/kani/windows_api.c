@@ -18,3 +18,14 @@ void __kani_win32_SetLastError(uint32_t code) {
     kani_last_error = code;
     kani_error_known = 1;
 }
+
+// x64 SYSTEM_INFO is 48 bytes. Keep unconstrained machine-specific fields
+// symbolic instead of guessing CPU counts, addresses or feature masks.
+void __kani_win32_GetSystemInfo(void *out) {
+    uint32_t fields[12];
+    __CPROVER_havoc_object(&fields);
+    fields[0] = 9;       // PROCESSOR_ARCHITECTURE_AMD64, reserved = 0
+    fields[1] = 4096;    // dwPageSize
+    fields[10] = 65536;  // dwAllocationGranularity
+    memcpy(out, fields, sizeof(fields));
+}
