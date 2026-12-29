@@ -58,12 +58,53 @@ preview workflow. It tests the optimized archive and runs Rust tests and
 native smoke proofs before publishing a GitHub prerelease. Full regression
 results are tracked independently on the branch.
 
+## Win32 verification models
+
+The windows-msvc branch models the following native x64 system imports without
+`-Zc-ffi`. These models first land after Preview 2. They run inside the verifier
+and do not call the host APIs. They apply to matching symbol names and ABI
+signatures. Keep unrelated DLL exports with identical signatures out of scope.
+
+| API | Model |
+| --- | --- |
+| GetLastError, SetLastError | A thread-local error slot. Its initial value is unspecified. An explicit write persists across reads. Execution is still sequential. |
+| GetProcessHeap, HeapCreate, HeapDestroy | One process heap and up to four growable private heaps per proof. Destroying a private heap releases its remaining blocks. |
+| HeapAlloc, HeapReAlloc, HeapFree, HeapSize | Up to eight simultaneous live blocks across all heaps. Invalid bases and ownership violations fail verification. A valid free succeeds. |
+| GetCurrentProcess, DuplicateHandle, CloseHandle | Duplicate the current-process pseudo-handle or another owned duplicate with DUPLICATE_SAME_ACCESS. DUPLICATE_CLOSE_SOURCE consumes an unprotected owned source even on failure. |
+| GetHandleInformation, SetHandleInformation | Independent inherit and protect-from-close flags for each duplicate. Querying a closed handle fails with ERROR_INVALID_HANDLE. |
+
+Allocation and reallocation can return null even with CBMC's ordinary
+malloc failures disabled. A failed resize leaves the old block live. A
+successful resize copies the common prefix and honors HEAP_ZERO_MEMORY
+for newly allocated bytes. The model uses the requested size, without
+allocator rounding. Size changes use a fresh CBMC object. Do not use this
+model to prove that the address must change on Windows. An in-place-only
+size change fails explicitly. Serialized heaps with default flags are
+supported. Heap exceptions and fixed-size heaps are outside this model.
+
+The model uses eight fresh process-handle identities per proof, without
+numeric reuse. It checks ownership misuse, including double close, as
+a verification failure. It does not prove properties about actual handle
+values or reuse. It requires a non-null output pointer and current-process
+pseudo-handles as the source and target processes. Access checks, external
+processes and other kernel object types are outside this model. Resource
+failure codes represent examples, not an exhaustive list of OS errors.
+Exceeding a model bound triggers a check. The bounds do not limit ordinary
+Rust allocations that bypass the Win32 imports.
+
+See Microsoft's [heap functions](https://learn.microsoft.com/en-us/windows/win32/api/heapapi/),
+[handle functions](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/)
+and [last-error semantics](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-setlasterror).
+
 ## Windows regression
 
 See [the roadmap](WINDOWS-PLAN.md) for the current scope. The default run
 checks the Rust packages and the upstream kani suite. The windows suite
 is a short native smoke test with an ABI check, heap reallocation and a
-negative control. The full run reads the suite/mode pairs from the upstream
+negative control. It also checks native math, process and private heaps,
+handle ownership and last error. An unfiltered run verifies each expected
+failure in tests/windows-negative against the exported JSON. Inspect
+target/windows-results/negative-* for the diagnostics. The full run reads the suite/mode pairs from the upstream
 regression script and adds windows. Git for Windows and Python 3 are required
 for shell fixtures. The compiler defaults fixture also needs jq on PATH.
 Set KANI_TEST_BASH to the full path of Git Bash if

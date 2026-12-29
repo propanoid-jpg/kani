@@ -114,9 +114,14 @@ object exhaustion. Other proofs retain 16 bits.
 
 ## 4. Win32 memory, handles and errors (P0)
 
-Model allocation, reallocation, deallocation, handle validity, ownership and
-last-error semantics. Include failure paths and negative controls for invalid
-access, double release and stale handles.
+Implemented the bounded x64 models described in [WINDOWS.md](WINDOWS.md).
+The Windows suite covers raw imports, System, OwnedHandle and last_os_error.
+The archive smoke run checks reachability of allocation and duplication
+failures. Ten negative controls require specific counterexamples, including
+a freed block, a destroyed heap, wrong owner, stale handle and double close.
+In-place size changes, numeric handle reuse, access control and cross-process
+duplication are not modeled. Add file handles in stage 5 and synchronization
+in stage 6.
 
 ## 5. Filesystem and UTF-16 (P1)
 
