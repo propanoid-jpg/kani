@@ -13,7 +13,7 @@ Keep the package structure intact.
     $zip = "kani-windows-x64.zip"
     $digest = (Get-FileHash $zip -Algorithm SHA256).Hash
     if ((Get-Content "$zip.sha256" -Raw).Trim() -ne "$digest  $zip") { throw "Checksum mismatch" }
-    $dest = Join-Path $env:LOCALAPPDATA "Kani\preview-1"
+    $dest = Join-Path $env:LOCALAPPDATA "Kani\preview-3"
     if (Test-Path $dest) { throw "Choose an unused destination" }
     New-Item -ItemType Directory -Path $dest | Out-Null
     tar.exe -xf $zip -C $dest
@@ -43,7 +43,7 @@ each script so its environment changes stay local.
     powershell.exe -NoProfile -File scripts/build-windows.ps1
     powershell.exe -NoProfile -File scripts/test-windows.ps1
     powershell.exe -NoProfile -File scripts/test-windows.ps1 -SkipUnit -Filter Quantifiers
-    powershell.exe -NoProfile -File scripts/build-windows.ps1 -Archive
+    powershell.exe -NoProfile -File scripts/build-windows.ps1 -Archive -Llbc
     powershell.exe -NoProfile -File scripts/test-windows-archive.ps1
 
 The default build writes target/kani-windows in the development profile.
@@ -61,7 +61,7 @@ results are tracked independently on the branch.
 ## Win32 verification models
 
 The windows-msvc branch models the following native x64 system imports without
-`-Zc-ffi`. These models first land after Preview 2. They run inside the verifier
+`-Zc-ffi`. Preview 3 includes these models. They run inside the verifier
 and do not call the host APIs. They apply to matching symbol names and ABI
 signatures. Keep unrelated DLL exports with identical signatures out of scope.
 
@@ -131,6 +131,18 @@ See Microsoft's [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/ap
 and [DeleteFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-deletefilew)
 documentation for the native sharing and deletion rules.
 
+## Synchronization and TLS
+
+The verifier executes a single thread. It checks SRW shared and exclusive
+state, recursive critical sections (four slots), and eight TLS keys without
+reuse. Invalid releases and access through a freed key fail verification.
+Unnamed events support manual and automatic reset. Duplicate handles share
+the event state. A finite wait can time out. A blocked infinite wait that
+requires another thread fails verification. WaitOnAddress permits spurious
+wakeups. No scheduler, thread creation, interleavings or race checks are
+provided. GetSystemInfo constrains the x64 architecture, page size and
+allocation granularity. Other fields are symbolic.
+
 ## Windows regression
 
 See [the roadmap](WINDOWS-PLAN.md) for the current scope. The default run
@@ -140,7 +152,8 @@ negative control. It also checks native math, process and private heaps,
 handle ownership and last error. An unfiltered run verifies each expected
 failure in tests/windows-negative against the exported JSON. Inspect
 target/windows-results/negative-* for the diagnostics. The full run reads the suite/mode pairs from the upstream
-regression script and adds windows. Git for Windows and Python 3 are required
+regression script and adds windows. Bundles built with -Llbc also run
+llbc and llbc-cargo and require successful translation. Git for Windows and Python 3 are required
 for shell fixtures. The compiler defaults fixture also needs jq on PATH.
 Set KANI_TEST_BASH to the full path of Git Bash if
 the Git installation is outside the standard layout.
@@ -208,6 +221,11 @@ verification does not require a Cargo metadata stub next to the input file.
 ## Known gaps
 
 The upstream Linux and macOS release installer does not install this preview.
-Two upstream POSIX tests require sysconf and posix_memalign
-from a private libc crate absent on MSVC. These tests remain enabled so failures
-are visible. Do not treat a timeout or an unsupported call as a proof.
+The Windows fixtures use GetSystemInfo and aligned System allocations for
+the POSIX page-size and allocation cases. The pthread fixture checks an
+unsupported foreign call. The native TLS suite tests the Windows API.
+
+The optional LLBC backend is experimental. Translation tests do not verify
+proofs in an external backend. Run scripts/test-windows-arm64.ps1 to check
+Rust layouts and ARM64 COFF generation with the private toolchain. Native
+ARM64 execution and verification remain unsupported.
