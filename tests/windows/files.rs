@@ -22,6 +22,7 @@ unsafe extern "system" {
     ) -> Handle;
     fn ReadFile(file: Handle, buf: *mut u8, count: u32, done: *mut u32, overlap: Handle) -> i32;
     fn WriteFile(file: Handle, buf: *const u8, count: u32, done: *mut u32, overlap: Handle) -> i32;
+    fn SetFileInformationByHandle(file: Handle, kind: i32, info: *const i64, size: u32) -> i32;
     fn DeleteFileW(path: *const u16) -> i32;
     fn DuplicateHandle(
         from: Handle,
@@ -93,5 +94,30 @@ fn duplicated_cursor() {
         assert_ne!(CloseHandle(second), 0);
         assert_eq!(ReadFile(second, &mut byte, 1, &mut n, null_mut()), 0);
         assert_eq!(GetLastError(), 6);
+    }
+}
+
+#[kani::proof]
+fn open_always_and_truncate() {
+    unsafe {
+        let writer = open(NAME, WRITE, 7, 4);
+        assert_ne!(writer, INVALID);
+        assert_eq!(GetLastError(), 0);
+        let mut n = 0;
+        assert_ne!(WriteFile(writer, [42].as_ptr(), 1, &mut n, null_mut()), 0);
+        assert_eq!(open(NAME, WRITE, 7, 1), INVALID);
+        assert_eq!(GetLastError(), 80);
+        let again = open(NAME, WRITE | READ, 7, 4);
+        assert_eq!(GetLastError(), 183);
+        let mut byte = 0;
+        assert_ne!(ReadFile(again, &mut byte, 1, &mut n, null_mut()), 0);
+        assert_eq!(byte, 42);
+        assert_ne!(SetFileInformationByHandle(again, 5, &0, 8), 0);
+        let reader = open(NAME, READ, 7, 3);
+        assert_ne!(ReadFile(reader, &mut byte, 1, &mut n, null_mut()), 0);
+        assert_eq!(n, 0);
+        assert_ne!(CloseHandle(reader), 0);
+        assert_ne!(CloseHandle(again), 0);
+        assert_ne!(CloseHandle(writer), 0);
     }
 }
