@@ -1,0 +1,89 @@
+# Copyright Kani Contributors
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+name: Windows MSVC regression
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Windows checks to run on windows-msvc
+        type: choice
+        required: true
+        default: preflight
+        options: [preflight, smoke, full]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-msvc
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/windows-msvc'
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check Windows runner and parse the build and test scripts
+        shell: powershell
+        run: |
+          Get-Command git.exe, rustup.exe, cmake.exe, ninja.exe, python.exe
+          foreach ($name in 'build-windows', 'test-windows', 'report-windows') {
+              $path = (Resolve-Path "scripts/$name.ps1").Path
+              $errors = $null
+              [void][Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errors)
+              if ($errors) { throw ($errors -join [Environment]::NewLine) }
+          }
+  regression:
+    needs: preflight
+    if: inputs.suite == 'smoke' || inputs.suite == 'full'
+    runs-on: windows-2022
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: powershell
+    env:
+      RUST_TEST_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Cache native CBMC tools independently of Rust
+        uses: actions/cache@v4
+        with:
+          path: target/cbmc-msvc
+          key: cbmc-windows-2022-x64-${{ hashFiles('scripts/build-windows-cbmc.ps1', 'scripts/windows-cbmc/**') }}
+      - name: Build pinned verifier and Windows tools
+        id: build
+        run: ./scripts/build-windows.ps1 -Llbc
+      - name: Cross-compile the ARM64 ABI probe
+        run: ./scripts/test-windows-arm64.ps1
+      - name: Rust tests and Windows smoke proofs
+        run: ./scripts/test-windows.ps1 -Suite windows
+      - name: Verify Cargo manifest selection outside the fixture
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          ./target/kani-windows/bin/cargo-kani.exe --manifest-path tests/cargo-kani/cargo-features-flag/Cargo.toml --target-dir target/manifest-check --harness trivial_success
+      - name: Run every regression suite
+        if: ${{ !cancelled() && inputs.suite == 'full' && steps.build.outcome == 'success' }}
+        run: ./scripts/test-windows.ps1 -All -SkipUnit
+      - name: Summarize suite outcomes
+        if: always()
+        run: |
+          $summary = 'target/windows-results/summary.csv'
+          if (Test-Path $summary) {
+            $table = Import-Csv $summary | Format-Table -AutoSize | Out-String -Width 180
+            $table += ./scripts/report-windows.ps1
+            Add-Content $env:GITHUB_STEP_SUMMARY ("<pre>" + [Net.WebUtility]::HtmlEncode($table) + "</pre>")
+          }
+      - name: Retain test logs even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-regression-${{ github.run_attempt }}
+          path: target/windows-results/
+          if-no-files-found: warn
+          retention-days: 14

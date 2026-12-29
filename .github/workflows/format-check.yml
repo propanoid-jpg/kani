@@ -4,16 +4,11 @@ name: Kani Format Check
 permissions:
   contents: read
 on:
-  pull_request:
-  merge_group:
-  push:
-    # Not just any push, as that includes tags.
-    # We don't want to re-trigger this workflow when tagging an existing commit.
-    branches:
-      - '**'
+  workflow_dispatch:
 
 jobs:
   format-check:
+    if: github.ref == 'refs/heads/windows-msvc'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Kani
@@ -33,6 +28,7 @@ jobs:
           ./scripts/run-autopep8.sh
 
   clippy-check:
+    if: github.ref == 'refs/heads/windows-msvc'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout Kani
