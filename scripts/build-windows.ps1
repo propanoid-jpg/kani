@@ -99,7 +99,9 @@ foreach ($name in 'malloc','free','calloc','memcmp','memcpy','memmove','memset',
 
 foreach ($api in 'GetLastError','SetLastError','GetProcessHeap','HeapCreate','HeapDestroy',
                   'HeapAlloc','HeapReAlloc','HeapFree','HeapSize','GetCurrentProcess',
-                  'DuplicateHandle','CloseHandle','GetHandleInformation','SetHandleInformation') {
+                  'DuplicateHandle','CloseHandle','GetHandleInformation','SetHandleInformation',
+                  'CreateFileW','GetFullPathNameW','DeleteFileW','ReadFile','WriteFile',
+                  'SetFileInformationByHandle','NtReadFile','NtWriteFile','RtlNtStatusToDosError') {
     if (!($models -match "^__kani_win32_$api ")) { throw "Missing Win32 model for $api" }
 }
 
