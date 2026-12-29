@@ -26,6 +26,8 @@ $info = Get-Content "$install\build-info.json" -Raw | ConvertFrom-Json
 if ($info.profile -ne 'release' -or $info.target -ne 'x86_64-pc-windows-msvc' -or $info.revision -ne $Revision) {
     throw "Unexpected build metadata $info"
 }
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\test-windows-portable.ps1" -Install $install
+if ($LASTEXITCODE) { throw 'Portable proof checks failed' }
 # Windows PowerShell 5.1 cannot create paths past MAX_PATH. Use Python for
 # fixture setup and cleanup only. It will not be on the verifier's PATH.
 $python = (Get-Command python.exe).Source
@@ -77,7 +79,7 @@ foreach ($case in 'events','tls','locks') {
 }
 Test-Invocation kani @('events.rs','--harness','event_transitions') 0 '2 of 2 cover properties satisfied'
 Test-Invocation kani @('tls.rs') 0 '2 of 2 cover properties satisfied'
-Test-Invocation kani @('locks.rs','--output-format','terse') 0 'Complete - 3 successfully verified harnesses'
+Test-Invocation kani @('locks.rs','--jobs','2','--output-format','terse') 0 'Complete - 3 successfully verified harnesses, 0 failures, 3 total'
 if ($info.llbc) {
     Copy-Item "$repo/tests/llbc/basic0/test.rs" .
     Test-Invocation kani @('test.rs','-Zlean','--print-llbc') 0 'pub fn is_zero'

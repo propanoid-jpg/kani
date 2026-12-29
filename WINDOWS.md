@@ -27,6 +27,15 @@ for the source revision and tool versions. To check a standalone proof, run
 
     kani .\proof.rs
 
+To check independent proof harnesses in parallel, set the worker count
+and select terse output.
+
+    kani .\proof.rs --jobs 2 --output-format terse
+    cargo-kani.exe kani --lib --jobs 2 --output-format terse
+
+Each harness still models sequential execution. Parallel verification
+does not explore thread schedules or detect data races.
+
 In a Cargo project run cargo-kani.exe directly. With Cargo on PATH, cargo kani
 also works. The package includes CBMC, CaDiCaL, MiniSAT, Kissat, cvc5, Z3 and the
 app-local Visual C++ runtime. The driver discovers an
@@ -52,6 +61,17 @@ target/kani-windows-x64.zip with its SHA-256 file. Both include kani-cov and
 rustfmt. Deleting target removes the local compiler cache in target/rustup.
 The archive check needs Python 3 for long path setup and cleanup. It runs the
 extracted tools offline with only Windows system directories on PATH.
+
+To test an extracted package on a machine without developer tools, copy
+`scripts/test-windows-portable.ps1` to that machine and run it in a fresh
+PowerShell process. The script needs only the package and Windows PowerShell.
+
+    powershell.exe -NoProfile -File .\test-windows-portable.ps1 -Install "$dest\kani-windows"
+
+It checks a standalone file and an offline Cargo library with two workers.
+The archive test also runs this script with invalid MSVC compiler and linker
+inputs to expose accidental dependencies on the build host. Native playback
+and Cargo build scripts are tested separately on a host with Build Tools.
 
 A windows-v* tag pointing into windows-msvc history triggers the Windows
 preview workflow. It tests the optimized archive and runs Rust tests and
