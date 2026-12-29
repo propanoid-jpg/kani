@@ -62,11 +62,33 @@ impl GotocCtx<'_, '_> {
             Size,
             Dword,
             Bool,
+            Boolean,
             Void,
         }
         use Arg::*;
         let name = instance.mangled_name();
         let (params, result): (&[Arg], Arg) = match name.as_str() {
+            "TlsAlloc" => (&[], Dword),
+            "TlsFree" => (&[Dword], Bool),
+            "TlsGetValue" => (&[Dword], Pointer),
+            "TlsSetValue" => (&[Dword, Pointer], Bool),
+            "InitializeSRWLock"
+            | "AcquireSRWLockExclusive"
+            | "ReleaseSRWLockExclusive"
+            | "AcquireSRWLockShared"
+            | "ReleaseSRWLockShared"
+            | "InitializeCriticalSection"
+            | "EnterCriticalSection"
+            | "LeaveCriticalSection"
+            | "DeleteCriticalSection"
+            | "WakeByAddressSingle"
+            | "WakeByAddressAll"
+            | "GetSystemInfo" => (&[Pointer], Void),
+            "TryAcquireSRWLockExclusive" | "TryAcquireSRWLockShared" => (&[Pointer], Boolean),
+            "TryEnterCriticalSection" | "SetEvent" | "ResetEvent" => (&[Pointer], Bool),
+            "CreateEventW" => (&[Pointer, Bool, Bool, Pointer], Pointer),
+            "WaitForSingleObject" => (&[Pointer, Dword], Dword),
+            "WaitOnAddress" => (&[Pointer, Pointer, Size, Dword], Bool),
             "GetLastError" => (&[], Dword),
             "SetLastError" => (&[Dword], Void),
             "GetProcessHeap" | "GetCurrentProcess" => (&[], Pointer),
@@ -108,6 +130,7 @@ impl GotocCtx<'_, '_> {
             TyKind::RigidTy(RigidTy::Uint(UintTy::Usize)) => Some(Size),
             TyKind::RigidTy(RigidTy::Uint(UintTy::U32)) => Some(Dword),
             TyKind::RigidTy(RigidTy::Int(IntTy::I32)) => Some(Bool),
+            TyKind::RigidTy(RigidTy::Bool | RigidTy::Uint(UintTy::U8)) => Some(Boolean),
             _ if ty.kind().is_unit() => Some(Void),
             _ => None,
         };
