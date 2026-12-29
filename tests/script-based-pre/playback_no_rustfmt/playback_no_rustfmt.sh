@@ -5,6 +5,16 @@
 set -o pipefail
 set -o nounset
 
+# Windows puts the bundled rustfmt ahead of PATH. Force an actual
+# formatting failure in a private directory without changing the package.
+if [[ -n "${KANI_TEST_BUNDLE:-}" ]]; then
+    work=$(mktemp -d ./fmt.XXXXXXXX) || exit 1
+    cp original.rs "$work/" || exit 1
+    cd "$work" || exit 1
+    trap 'rm -f original.rs rustfmt.toml modified.rs kani_concrete_playback.exe kani_concrete_playback.pdb; cd .. && rmdir "$work"' EXIT
+    printf '%s\n' 'invalid = [' > rustfmt.toml
+fi
+
 RS_FILE="modified.rs"
 cp original.rs ${RS_FILE}
 
