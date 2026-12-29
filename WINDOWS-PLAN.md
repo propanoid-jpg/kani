@@ -87,10 +87,12 @@ and on the original optimized run. A subsequent local run with four test
 workers and the af57dc5 debug bundle passed all 109 cases with no timeouts,
 including build-cache-dirty. The cause remains undetermined.
 
-The Preview 3 tag passed local release checks. On December 29, the fork's
-Actions permissions endpoint reported enabled, but GitHub rejected manual
-dispatch of the Windows workflow with HTTP 422 (Actions disabled). A single
-clean hosted run and its results artifact remain open.
+The Preview 3 tag passed local release checks. On December 29, GitHub
+paused workflows on the fork due to usage volume. Dispatch returned HTTP
+422 despite the repository permissions endpoint reporting enabled.
+The fork now uses manual checks on windows-msvc, with a lightweight
+preflight by default. A single clean hosted run of the full suite and
+its results artifact remain open.
 
 Local follow-up checks passed both workspace Clippy commands, rustfmt,
 Python formatting and the license headers of tracked regular files.
@@ -103,7 +105,7 @@ Verify playback, coverage, list, autoharness and installation from a clean
 machine. Exercise Unicode, spaces and long paths. Preserve the default Rust
 toolchain through setup, update and removal.
 
-The tag workflow tests the ZIP on Windows Server 2022. It checks the digest,
+The inactive tag workflow tests the ZIP on Windows Server 2022. It checks the digest,
 revision, native ABI, allocator, counterexample playback, Cargo build script,
 coverage, list and autoharness with an isolated PATH. The temporary install
 uses spaces and Unicode and a proof path longer than 260 characters.

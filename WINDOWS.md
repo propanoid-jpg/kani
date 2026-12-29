@@ -73,10 +73,20 @@ The archive test also runs this script with invalid MSVC compiler and linker
 inputs to expose accidental dependencies on the build host. Native playback
 and Cargo build scripts are tested separately on a host with Build Tools.
 
-A windows-v* tag pointing into windows-msvc history triggers the Windows
-preview workflow. It tests the optimized archive and runs Rust tests and
-native smoke proofs before publishing a GitHub prerelease. Full regression
-results are tracked independently on the branch.
+## Manual checks on this fork
+
+Select the windows-msvc branch in Actions when starting a check. Pushes,
+pull requests, schedules and tags do not launch checks on main or
+windows-msvc. The upstream workflows and preview publisher are stored in
+`.github/inactive-workflows`. Creating a tag alone does not publish a release.
+
+The default Windows job checks runner tools and parses PowerShell scripts.
+Choose smoke to also build the verifier and run unit tests, Windows proofs,
+the ARM64 probe and manifest checks. Choose full for the entire matrix.
+
+    gh workflow run windows-msvc.yml --ref windows-msvc -f suite=preflight
+
+Cargo Deny and Kani Format Check are independent manual workflows.
 
 ## Win32 verification models
 

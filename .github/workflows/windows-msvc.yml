@@ -2,22 +2,44 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 name: Windows MSVC regression
 on:
-  push:
-    branches: [windows-msvc]
-  pull_request:
-    branches: [windows-msvc]
   workflow_dispatch:
+    inputs:
+      suite:
+        description: Windows checks to run on windows-msvc
+        type: choice
+        required: true
+        default: preflight
+        options: [preflight, smoke, full]
 
 permissions:
   contents: read
 
 concurrency:
-  group: windows-msvc-${{ github.ref }}
-  # Retain the running baseline and queue the newest branch revision.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: windows-msvc
+  cancel-in-progress: false
 
 jobs:
+  preflight:
+    if: github.ref == 'refs/heads/windows-msvc'
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check Windows runner and parse the build and test scripts
+        shell: powershell
+        run: |
+          Get-Command git.exe, rustup.exe, cmake.exe, ninja.exe, python.exe
+          foreach ($name in 'build-windows', 'test-windows', 'report-windows') {
+              $path = (Resolve-Path "scripts/$name.ps1").Path
+              $errors = $null
+              [void][Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errors)
+              if ($errors) { throw ($errors -join [Environment]::NewLine) }
+          }
   regression:
+    needs: preflight
+    if: inputs.suite == 'smoke' || inputs.suite == 'full'
     runs-on: windows-2022
     timeout-minutes: 180
     defaults:
@@ -46,7 +68,7 @@ jobs:
         run: |
           ./target/kani-windows/bin/cargo-kani.exe --manifest-path tests/cargo-kani/cargo-features-flag/Cargo.toml --target-dir target/manifest-check --harness trivial_success
       - name: Run every regression suite
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.suite == 'full' && steps.build.outcome == 'success' }}
         run: ./scripts/test-windows.ps1 -All -SkipUnit
       - name: Summarize suite outcomes
         if: always()
